@@ -1,17 +1,16 @@
 1
-00:00:00,300 --> 00:00:03,081
-— Um pastel e um refrigerante,
-por favor.
+00:00:00,300 --> 00:00:02,814
+— Um pastel e um refri, por favor.
 
 2
-00:00:05,400 --> 00:00:09,075
-A BC Fichas já chega
-com o cardápio da sua festa.
+00:00:05,400 --> 00:00:08,959
+Com o BC Fichas,
+o seu cardápio já vem pronto.
 
 3
-00:00:09,275 --> 00:00:13,739
-Pra começar, a equipe informa
-o troco inicial e abre o caixa.
+00:00:09,280 --> 00:00:13,512
+Antes de vender,
+é só digitar o troco e abrir o caixa.
 
 4
 00:00:14,300 --> 00:00:17,824
@@ -19,67 +18,67 @@ Um toque no pastel,
 outro no refrigerante.
 
 5
-00:00:18,124 --> 00:00:23,413
-As fotos ajudam a encontrar os produtos,
-e o total já aparece ali do lado.
+00:00:18,124 --> 00:00:21,084
+Com as fotos,
+ninguém se perde na correria,
 
 6
-00:00:24,250 --> 00:00:26,497
-Pagou com uma nota de vinte?
+00:00:21,124 --> 00:00:23,157
+e o total aparece na hora.
 
 7
-00:00:26,647 --> 00:00:28,882
-A tela calcula o troco.
+00:00:24,250 --> 00:00:26,450
+Pagou com 20 reais?
 
 8
-00:00:31,300 --> 00:00:34,975
-Sai uma ficha por item,
-com o nome da sua festa.
+00:00:26,600 --> 00:00:28,870
+O troco já vem calculado.
 
 9
-00:00:35,750 --> 00:00:38,380
-Precisou recolher dinheiro da gaveta?
+00:00:31,300 --> 00:00:34,894
+Uma ficha para cada item,
+com o nome da sua festa.
 
 10
-00:00:38,430 --> 00:00:41,362
-Em Sangria, a equipe informa o valor.
+00:00:35,750 --> 00:00:38,206
+E como tirar dinheiro da gaveta?
 
 11
-00:00:42,050 --> 00:00:46,642
-A retirada aparece no comprovante
-e no fechamento daquele caixa.
+00:00:38,256 --> 00:00:40,979
+Em Sangria, você escolhe o valor.
 
 12
-00:00:46,850 --> 00:00:50,730
-Com o BC Fichas Rede, você acompanha
-as vendas no celular,
+00:00:42,050 --> 00:00:46,120
+A retirada fica no comprovante
+e no fechamento do caixa.
 
 13
-00:00:50,770 --> 00:00:53,160
-pelo Wi-Fi do roteador do evento.
+00:00:46,850 --> 00:00:51,291
+Com o BC Fichas, você também acompanha
+as vendas pelo celular.
 
 14
 00:00:53,410 --> 00:00:55,158
 Toque em Atualizar.
 
 15
-00:00:55,508 --> 00:00:58,347
-E veja quanto cada caixa vendeu.
+00:00:55,508 --> 00:00:58,231
+E veja quanto cada máquina vendeu.
 
 16
-00:00:59,150 --> 00:01:02,755
-No fim da festa, você confere
-o dinheiro da gaveta.
+00:00:59,150 --> 00:01:02,604
+No fim da festa,
+você confere se o caixa bateu.
 
 17
-00:01:03,750 --> 00:01:07,622
-E vê no relatório quanto vendeu
+00:01:03,750 --> 00:01:07,587
+O relatório mostra quanto entrou
 em cada forma de pagamento.
 
 18
 00:01:08,600 --> 00:01:11,172
-Quer a BC Fichas na sua festa?
+Que tal um BC Fichas na festa?
 
 19
-00:01:11,272 --> 00:01:14,146
-Mande a cidade e a data pelo WhatsApp.
+00:01:11,272 --> 00:01:14,018
+Mande a data e a cidade no WhatsApp.

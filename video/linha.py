@@ -63,7 +63,7 @@ M["treinamento"] = 6.1
 inicial = palavra("l1b", "troco")
 M["digitos"] = [round(inicial - 0.48 + 0.30 * i, 2) for i in range(4)]
 M["toque_abrir"] = 12.45
-M["impressao_abertura"] = 13.20     # depois de "...e abre o caixa": a impressora não cobre a fala
+M["impressao_abertura"] = 13.20     # depois de "...e abrir o caixa": a impressora não cobre a fala
 M["cena2_fim"] = 14.30
 # 3. O pedido (00:14-00:24)
 M["toque_pastel"] = round(palavra("l2a", "pastel") - 0.05, 2)
@@ -74,8 +74,8 @@ M["zoom_total"] = round(palavra("l2b", "total") - 0.30, 2)
 # 4. Pagamento, fichas e entrega (00:24-00:35)
 M["toque_pagamento"] = 23.90
 M["toque_dinheiro"] = 24.55
-M["toque_nota20"] = round(palavra("l3a", "vinte") + 0.05, 2)
-M["destaque_troco"] = round(palavra("l3b", "calcula") - 0.30, 2)
+M["toque_nota20"] = round(palavra("l3a", "reais") + 0.05, 2)
+M["destaque_troco"] = round(palavra("l3b", "troco") - 0.05, 2)
 M["toque_confirmar"] = round(F["l3b"]["fim"] + 0.06, 2)
 M["impressao_fichas"] = round(M["toque_confirmar"] + 0.25, 2)
 M["destacar_fichas"] = round(palavra("l3c", "ficha") + 0.05, 2)
@@ -88,8 +88,8 @@ M["bobinas"] = round(M["destacar_fichas"] + 0.55, 2)
 # 5. Sangria (00:35-00:46)
 M["cena5"] = 35.40
 M["toque_sangria"] = 36.45
-M["toque_nota10"] = round(palavra("l4b", "equipe") - 0.05, 2)
-# ampliação com "Depois da sangria: R$ 55,00" e "Imprimir comprovante: Sim" enquanto a voz diz "informa o valor"
+M["toque_nota10"] = round(palavra("l4b", "você") - 0.05, 2)
+# ampliação com "Depois da sangria: R$ 55,00" e "Imprimir comprovante: Sim" enquanto a voz diz "escolhe o valor"
 M["lupa_sangria"] = round(M["toque_nota10"] + 0.20, 2)
 M["toque_registrar"] = round(F["l4b"]["fim"] - 0.08, 2)
 M["impressao_sangria"] = round(M["toque_registrar"] + 0.20, 2)
@@ -98,11 +98,12 @@ M["comprovante_close"] = round(palavra("l4c", "comprovante") - 0.12, 2)
 M["guardar_comprovante"] = round(F["l4c"]["fim"] - 0.30, 2)
 # 6. Painel no celular (00:46-00:59)
 M["celular"] = round(M["guardar_comprovante"] + 0.40, 2)
-M["rede"] = round(M["celular"] + 0.60, 2)
+# o rótulo do celular entra no respiro logo depois da fala (sem disputar com a legenda dela)
+M["rede"] = round(F["l5a"]["fim"] - 0.2, 2)
 M["wifi"] = round(M["rede"] + 0.6, 2)                      # o ícone de Wi-Fi do rótulo pulsa logo que ele entra
 M["toque_atualizar"] = round(palavra("l5b", "Atualizar") + 0.02, 2)
 M["atualizado"] = round(M["toque_atualizar"] + 0.50, 2)
-M["toque_maquinas"] = round(palavra("l5c", "caixa") - 0.15, 2)
+M["toque_maquinas"] = round(palavra("l5c", "máquina") - 0.15, 2)
 M["destaque_caixa01"] = round(M["toque_maquinas"] + 0.45, 2)
 # 7. Fechamento (00:59-01:08)
 M["cena7"] = 59.0
@@ -157,24 +158,24 @@ efeitos += [{"tipo": "passagem", "t": t} for t in (M["celular"], M["final"])]
 
 # ---------------------------------------------------------------- legendas (até 2 linhas, ~40 letras por linha)
 quebras = {
-    "cliente": [["— Um pastel e um refrigerante,", "por favor."]],
-    "l1a": [["A BC Fichas já chega", "com o cardápio da sua festa."]],
-    "l1b": [["Pra começar, a equipe informa", "o troco inicial e abre o caixa."]],
+    "cliente": [["— Um pastel e um refri, por favor."]],
+    "l1a": [["Com o BC Fichas,", "o seu cardápio já vem pronto."]],
+    "l1b": [["Antes de vender,", "é só digitar o troco e abrir o caixa."]],
     "l2a": [["Um toque no pastel,", "outro no refrigerante."]],
-    "l2b": [["As fotos ajudam a encontrar os produtos,", "e o total já aparece ali do lado."]],
-    "l3a": [["Pagou com uma nota de vinte?"]],
-    "l3b": [["A tela calcula o troco."]],
-    "l3c": [["Sai uma ficha por item,", "com o nome da sua festa."]],
-    "l4a": [["Precisou recolher dinheiro da gaveta?"]],
-    "l4b": [["Em Sangria, a equipe informa o valor."]],
-    "l4c": [["A retirada aparece no comprovante", "e no fechamento daquele caixa."]],
-    "l5a": [["Com o BC Fichas Rede, você acompanha", "as vendas no celular,"], ["pelo Wi-Fi do roteador do evento."]],
+    "l2b": [["Com as fotos,", "ninguém se perde na correria,"], ["e o total aparece na hora."]],
+    "l3a": [["Pagou com 20 reais?"]],
+    "l3b": [["O troco já vem calculado."]],
+    "l3c": [["Uma ficha para cada item,", "com o nome da sua festa."]],
+    "l4a": [["E como tirar dinheiro da gaveta?"]],
+    "l4b": [["Em Sangria, você escolhe o valor."]],
+    "l4c": [["A retirada fica no comprovante", "e no fechamento do caixa."]],
+    "l5a": [["Com o BC Fichas, você também acompanha", "as vendas pelo celular."]],
     "l5b": [["Toque em Atualizar."]],
-    "l5c": [["E veja quanto cada caixa vendeu."]],
-    "l6a": [["No fim da festa, você confere", "o dinheiro da gaveta."]],
-    "l6b": [["E vê no relatório quanto vendeu", "em cada forma de pagamento."]],
-    "l7a": [["Quer a BC Fichas na sua festa?"]],
-    "l7b": [["Mande a cidade e a data pelo WhatsApp."]],
+    "l5c": [["E veja quanto cada máquina vendeu."]],
+    "l6a": [["No fim da festa,", "você confere se o caixa bateu."]],
+    "l6b": [["O relatório mostra quanto entrou", "em cada forma de pagamento."]],
+    "l7a": [["Que tal um BC Fichas na festa?"]],
+    "l7b": [["Mande a data e a cidade no WhatsApp."]],
 }
 legendas = []
 for f in falas:

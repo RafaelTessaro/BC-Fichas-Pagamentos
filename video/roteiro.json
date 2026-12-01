@@ -5,17 +5,17 @@
    "id": "cliente",
    "voz": "cliente",
    "inicio": 0.3,
-   "texto": "Um pastel e um refrigerante, por favor."
+   "texto": "Um pastel e um refri, por favor."
   },
   {
    "id": "l1a",
    "inicio": 5.4,
-   "texto": "A BC Fichas já chega com o cardápio da sua festa."
+   "texto": "Com o BC Fichas, o seu cardápio já vem pronto."
   },
   {
    "id": "l1b",
-   "pausa": 0.45,
-   "texto": "Pra começar, a equipe informa o troco inicial e abre o caixa."
+   "inicio": 9.28,
+   "texto": "Antes de vender, é só digitar o troco e abrir o caixa."
   },
   {
    "id": "l2a",
@@ -25,32 +25,33 @@
   {
    "id": "l2b",
    "pausa": 0.55,
-   "texto": "As fotos ajudam a encontrar os produtos, e o total já aparece ali do lado."
+   "texto": "Com as fotos, ninguém se perde na correria, e o total aparece na hora."
   },
   {
    "id": "l3a",
    "inicio": 24.25,
-   "texto": "Pagou com uma nota de vinte?"
+   "texto": "Pagou com 20 reais?",
+   "fala": "Pagou com vinte reais?"
   },
   {
    "id": "l3b",
    "pausa": 0.4,
-   "texto": "A tela calcula o troco."
+   "texto": "O troco já vem calculado."
   },
   {
    "id": "l3c",
    "inicio": 31.3,
-   "texto": "Sai uma ficha por item, com o nome da sua festa."
+   "texto": "Uma ficha para cada item, com o nome da sua festa."
   },
   {
    "id": "l4a",
    "inicio": 35.75,
-   "texto": "Precisou recolher dinheiro da gaveta?"
+   "texto": "E como tirar dinheiro da gaveta?"
   },
   {
    "id": "l4b",
    "pausa": 0.3,
-   "texto": "Em Sangria, a equipe informa o valor.",
+   "texto": "Em Sangria, você escolhe o valor.",
    "trocas": [
     [
      "ŋɡɾ",
@@ -61,50 +62,44 @@
   {
    "id": "l4c",
    "inicio": 42.05,
-   "texto": "A retirada aparece no comprovante e no fechamento daquele caixa."
+   "texto": "A retirada fica no comprovante e no fechamento do caixa."
   },
   {
    "id": "l5a",
    "inicio": 46.85,
-   "texto": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo Wi-Fi do roteador do evento.",
-   "fala": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo uai-fai do roteador do evento."
+   "texto": "Com o BC Fichas, você também acompanha as vendas pelo celular."
   },
   {
    "id": "l5b",
-   "pausa": 0.5,
+   "inicio": 53.41,
    "texto": "Toque em Atualizar."
   },
   {
    "id": "l5c",
    "pausa": 0.6,
-   "texto": "E veja quanto cada caixa vendeu."
+   "texto": "E veja quanto cada máquina vendeu."
   },
   {
    "id": "l6a",
    "inicio": 59.15,
-   "texto": "No fim da festa, você confere o dinheiro da gaveta."
+   "texto": "No fim da festa, você confere se o caixa bateu.",
+   "fala": "No fim da festa você confere se o caixa bateu."
   },
   {
    "id": "l6b",
    "inicio": 63.75,
-   "texto": "E vê no relatório quanto vendeu em cada forma de pagamento."
+   "texto": "O relatório mostra quanto entrou em cada forma de pagamento."
   },
   {
    "id": "l7a",
    "inicio": 68.6,
-   "texto": "Quer a BC Fichas na sua festa?",
-   "trocas": [
-    [
-     "kˈɛɾ a",
-     "kˈɛ a"
-    ]
-   ]
+   "texto": "Que tal um BC Fichas na festa?"
   },
   {
    "id": "l7b",
    "pausa": 0.35,
-   "texto": "Mande a cidade e a data pelo WhatsApp.",
-   "fala": "Mande a cidade e a data pelo uátsap."
+   "texto": "Mande a data e a cidade no WhatsApp.",
+   "fala": "Mande a data e a cidade no uátsap."
   }
  ]
 }

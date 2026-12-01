@@ -8,8 +8,8 @@
   {
    "id": "cliente",
    "inicio": 0.3,
-   "fim": 2.831,
-   "texto": "Um pastel e um refrigerante, por favor.",
+   "fim": 2.564,
+   "texto": "Um pastel e um refri, por favor.",
    "cliente": true,
    "palavras": [
     {
@@ -20,165 +20,160 @@
     {
      "p": "pastel",
      "de": 0.64,
-     "ate": 0.96
+     "ate": 1.02
     },
     {
      "p": "e",
-     "de": 0.96,
-     "ate": 1.18
+     "de": 1.02,
+     "ate": 1.28
     },
     {
      "p": "um",
-     "de": 1.18,
-     "ate": 1.24
+     "de": 1.28,
+     "ate": 1.34
     },
     {
-     "p": "refrigerante,",
-     "de": 1.24,
-     "ate": 1.86
+     "p": "refri,",
+     "de": 1.34,
+     "ate": 1.7
     },
     {
      "p": "por",
-     "de": 1.96,
-     "ate": 2.04
+     "de": 1.76,
+     "ate": 1.86
     },
     {
      "p": "favor.",
-     "de": 2.04,
-     "ate": 2.36
+     "de": 1.86,
+     "ate": 2.1
     }
    ]
   },
   {
    "id": "l1a",
    "inicio": 5.4,
-   "fim": 8.825,
-   "texto": "A BC Fichas já chega com o cardápio da sua festa.",
+   "fim": 8.709,
+   "texto": "Com o BC Fichas, o seu cardápio já vem pronto.",
    "cliente": false,
    "palavras": [
     {
-     "p": "A",
+     "p": "Com",
      "de": 5.4,
-     "ate": 5.7
-    },
-    {
-     "p": "BC",
-     "de": 5.7,
-     "ate": 5.92
-    },
-    {
-     "p": "Fichas",
-     "de": 5.92,
-     "ate": 6.44
-    },
-    {
-     "p": "já",
-     "de": 6.44,
-     "ate": 6.56
-    },
-    {
-     "p": "chega",
-     "de": 6.56,
-     "ate": 6.92
-    },
-    {
-     "p": "com",
-     "de": 6.92,
-     "ate": 7.18
+     "ate": 5.74
     },
     {
      "p": "o",
-     "de": 7.18,
-     "ate": 7.24
+     "de": 5.74,
+     "ate": 5.82
+    },
+    {
+     "p": "BC",
+     "de": 5.82,
+     "ate": 5.98
+    },
+    {
+     "p": "Fichas,",
+     "de": 5.98,
+     "ate": 6.68
+    },
+    {
+     "p": "o",
+     "de": 6.84,
+     "ate": 6.88
+    },
+    {
+     "p": "seu",
+     "de": 6.88,
+     "ate": 7.0
     },
     {
      "p": "cardápio",
-     "de": 7.24,
-     "ate": 7.7
+     "de": 7.0,
+     "ate": 7.58
     },
     {
-     "p": "da",
-     "de": 7.7,
-     "ate": 7.78
+     "p": "já",
+     "de": 7.58,
+     "ate": 7.74
     },
     {
-     "p": "sua",
-     "de": 7.78,
-     "ate": 7.98
+     "p": "vem",
+     "de": 7.74,
+     "ate": 7.92
     },
     {
-     "p": "festa.",
-     "de": 7.98,
-     "ate": 8.34
+     "p": "pronto.",
+     "de": 7.92,
+     "ate": 8.22
     }
    ]
   },
   {
    "id": "l1b",
-   "inicio": 9.275,
-   "fim": 13.489,
-   "texto": "Pra começar, a equipe informa o troco inicial e abre o caixa.",
+   "inicio": 9.28,
+   "fim": 13.262,
+   "texto": "Antes de vender, é só digitar o troco e abrir o caixa.",
    "cliente": false,
    "palavras": [
     {
-     "p": "Pra",
-     "de": 9.275,
-     "ate": 9.615
+     "p": "Antes",
+     "de": 9.28,
+     "ate": 9.76
     },
     {
-     "p": "começar,",
-     "de": 9.615,
-     "ate": 10.115
+     "p": "de",
+     "de": 9.76,
+     "ate": 9.96
     },
     {
-     "p": "a",
-     "de": 10.455,
-     "ate": 10.615
+     "p": "vender,",
+     "de": 9.96,
+     "ate": 10.3
     },
     {
-     "p": "equipe",
-     "de": 10.615,
-     "ate": 10.935
+     "p": "é",
+     "de": 10.62,
+     "ate": 10.66
     },
     {
-     "p": "informa",
-     "de": 10.935,
-     "ate": 11.435
+     "p": "só",
+     "de": 10.66,
+     "ate": 10.86
+    },
+    {
+     "p": "digitar",
+     "de": 10.86,
+     "ate": 11.3
     },
     {
      "p": "o",
-     "de": 11.435,
-     "ate": 11.435
+     "de": 11.3,
+     "ate": 11.42
     },
     {
      "p": "troco",
-     "de": 11.435,
-     "ate": 11.715
-    },
-    {
-     "p": "inicial",
-     "de": 11.715,
-     "ate": 12.055
+     "de": 11.42,
+     "ate": 11.88
     },
     {
      "p": "e",
-     "de": 12.055,
-     "ate": 12.335
+     "de": 11.88,
+     "ate": 12.06
     },
     {
-     "p": "abre",
-     "de": 12.335,
-     "ate": 12.535
+     "p": "abrir",
+     "de": 12.06,
+     "ate": 12.32
     },
     {
      "p": "o",
-     "de": 12.535,
-     "ate": 12.655
+     "de": 12.32,
+     "ate": 12.46
     },
     {
      "p": "caixa.",
-     "de": 12.655,
-     "ate": 13.115
+     "de": 12.46,
+     "ate": 12.9
     }
    ]
   },
@@ -229,307 +224,292 @@
   {
    "id": "l2b",
    "inicio": 18.124,
-   "fim": 23.163,
-   "texto": "As fotos ajudam a encontrar os produtos, e o total já aparece ali do lado.",
+   "fim": 22.907,
+   "texto": "Com as fotos, ninguém se perde na correria, e o total aparece na hora.",
    "cliente": false,
    "palavras": [
     {
-     "p": "As",
+     "p": "Com",
      "de": 18.124,
-     "ate": 18.564
+     "ate": 18.444
     },
     {
-     "p": "fotos",
-     "de": 18.564,
-     "ate": 18.864
+     "p": "as",
+     "de": 18.444,
+     "ate": 18.624
     },
     {
-     "p": "ajudam",
-     "de": 18.864,
-     "ate": 19.404
+     "p": "fotos,",
+     "de": 18.624,
+     "ate": 19.084
     },
     {
-     "p": "a",
-     "de": 19.404,
-     "ate": 19.484
+     "p": "ninguém",
+     "de": 19.364,
+     "ate": 19.664
     },
     {
-     "p": "encontrar",
-     "de": 19.484,
-     "ate": 19.844
+     "p": "se",
+     "de": 19.664,
+     "ate": 19.904
     },
     {
-     "p": "os",
-     "de": 19.844,
-     "ate": 20.084
+     "p": "perde",
+     "de": 19.904,
+     "ate": 20.184
     },
     {
-     "p": "produtos,",
-     "de": 20.084,
-     "ate": 20.624
+     "p": "na",
+     "de": 20.184,
+     "ate": 20.324
+    },
+    {
+     "p": "correria,",
+     "de": 20.324,
+     "ate": 20.984
     },
     {
      "p": "e",
-     "de": 20.904,
-     "ate": 21.064
+     "de": 21.124,
+     "ate": 21.204
     },
     {
      "p": "o",
-     "de": 21.064,
-     "ate": 21.104
+     "de": 21.204,
+     "ate": 21.264
     },
     {
      "p": "total",
-     "de": 21.104,
-     "ate": 21.424
-    },
-    {
-     "p": "já",
-     "de": 21.424,
-     "ate": 21.604
+     "de": 21.264,
+     "ate": 21.624
     },
     {
      "p": "aparece",
-     "de": 21.604,
-     "ate": 21.984
+     "de": 21.624,
+     "ate": 21.964
     },
     {
-     "p": "ali",
-     "de": 21.984,
-     "ate": 22.224
+     "p": "na",
+     "de": 21.964,
+     "ate": 22.264
     },
     {
-     "p": "do",
-     "de": 22.224,
-     "ate": 22.384
-    },
-    {
-     "p": "lado.",
-     "de": 22.384,
-     "ate": 22.744
+     "p": "hora.",
+     "de": 22.264,
+     "ate": 22.564
     }
    ]
   },
   {
    "id": "l3a",
    "inicio": 24.25,
-   "fim": 26.247,
-   "texto": "Pagou com uma nota de vinte?",
+   "fim": 26.2,
+   "texto": "Pagou com 20 reais?",
    "cliente": false,
    "palavras": [
     {
      "p": "Pagou",
      "de": 24.25,
-     "ate": 24.81
+     "ate": 24.77
     },
     {
      "p": "com",
-     "de": 24.81,
-     "ate": 24.97
+     "de": 24.77,
+     "ate": 24.91
     },
     {
-     "p": "uma",
-     "de": 24.97,
-     "ate": 25.13
+     "p": "20",
+     "de": 24.91,
+     "ate": 25.23
     },
     {
-     "p": "nota",
-     "de": 25.13,
-     "ate": 25.37
-    },
-    {
-     "p": "de",
-     "de": 25.37,
-     "ate": 25.55
-    },
-    {
-     "p": "vinte.",
-     "de": 25.55,
-     "ate": 25.89
+     "p": "reais.",
+     "de": 25.23,
+     "ate": 25.53
     }
    ]
   },
   {
    "id": "l3b",
-   "inicio": 26.647,
-   "fim": 28.632,
-   "texto": "A tela calcula o troco.",
+   "inicio": 26.6,
+   "fim": 28.62,
+   "texto": "O troco já vem calculado.",
    "cliente": false,
    "palavras": [
     {
-     "p": "A",
-     "de": 26.647,
-     "ate": 26.967
+     "p": "O",
+     "de": 26.6,
+     "ate": 26.94
     },
     {
-     "p": "tela",
-     "de": 26.967,
-     "ate": 27.227
+     "p": "troco",
+     "de": 26.94,
+     "ate": 27.28
     },
     {
-     "p": "calcula",
-     "de": 27.227,
-     "ate": 27.787
+     "p": "já",
+     "de": 27.28,
+     "ate": 27.42
     },
     {
-     "p": "o",
-     "de": 27.787,
-     "ate": 27.807
+     "p": "vem",
+     "de": 27.42,
+     "ate": 27.62
     },
     {
-     "p": "troco.",
-     "de": 27.807,
-     "ate": 28.307
+     "p": "calculado.",
+     "de": 27.62,
+     "ate": 28.32
     }
    ]
   },
   {
    "id": "l3c",
    "inicio": 31.3,
-   "fim": 34.725,
-   "texto": "Sai uma ficha por item, com o nome da sua festa.",
+   "fim": 34.644,
+   "texto": "Uma ficha para cada item, com o nome da sua festa.",
    "cliente": false,
    "palavras": [
     {
-     "p": "Sai",
+     "p": "Uma",
      "de": 31.3,
-     "ate": 31.8
-    },
-    {
-     "p": "uma",
-     "de": 31.8,
-     "ate": 31.98
+     "ate": 31.68
     },
     {
      "p": "ficha",
-     "de": 31.98,
-     "ate": 32.34
+     "de": 31.68,
+     "ate": 32.0
     },
     {
-     "p": "por",
-     "de": 32.34,
-     "ate": 32.54
+     "p": "para",
+     "de": 32.0,
+     "ate": 32.18
+    },
+    {
+     "p": "cada",
+     "de": 32.18,
+     "ate": 32.42
     },
     {
      "p": "item,",
-     "de": 32.54,
-     "ate": 32.8
+     "de": 32.42,
+     "ate": 32.72
     },
     {
      "p": "com",
-     "de": 33.1,
-     "ate": 33.32
+     "de": 33.12,
+     "ate": 33.28
     },
     {
      "p": "o",
-     "de": 33.32,
-     "ate": 33.4
+     "de": 33.28,
+     "ate": 33.34
     },
     {
      "p": "nome",
-     "de": 33.4,
-     "ate": 33.62
+     "de": 33.34,
+     "ate": 33.54
     },
     {
      "p": "da",
-     "de": 33.62,
-     "ate": 33.78
+     "de": 33.54,
+     "ate": 33.7
     },
     {
      "p": "sua",
-     "de": 33.78,
-     "ate": 33.9
+     "de": 33.7,
+     "ate": 33.86
     },
     {
      "p": "festa.",
-     "de": 33.9,
-     "ate": 34.22
+     "de": 33.86,
+     "ate": 34.14
     }
    ]
   },
   {
    "id": "l4a",
    "inicio": 35.75,
-   "fim": 38.13,
-   "texto": "Precisou recolher dinheiro da gaveta?",
+   "fim": 37.956,
+   "texto": "E como tirar dinheiro da gaveta?",
    "cliente": false,
    "palavras": [
     {
-     "p": "Precisou",
+     "p": "E",
      "de": 35.75,
-     "ate": 36.43
+     "ate": 36.11
     },
     {
-     "p": "recolher",
-     "de": 36.43,
-     "ate": 36.83
+     "p": "como",
+     "de": 36.11,
+     "ate": 36.29
+    },
+    {
+     "p": "tirar",
+     "de": 36.29,
+     "ate": 36.57
     },
     {
      "p": "dinheiro",
-     "de": 36.83,
-     "ate": 37.09
+     "de": 36.57,
+     "ate": 36.89
     },
     {
      "p": "da",
-     "de": 37.09,
-     "ate": 37.27
+     "de": 36.89,
+     "ate": 37.07
     },
     {
-     "p": "gaveta.",
-     "de": 37.27,
-     "ate": 37.75
+     "p": "gaveta?",
+     "de": 37.07,
+     "ate": 37.57
     }
    ]
   },
   {
    "id": "l4b",
-   "inicio": 38.43,
-   "fim": 41.112,
-   "texto": "Em Sangria, a equipe informa o valor.",
+   "inicio": 38.256,
+   "fim": 40.729,
+   "texto": "Em Sangria, você escolhe o valor.",
    "cliente": false,
    "palavras": [
     {
      "p": "Em",
-     "de": 38.43,
-     "ate": 38.77
+     "de": 38.256,
+     "ate": 38.596
     },
     {
      "p": "Sangria,",
-     "de": 38.77,
-     "ate": 39.31
+     "de": 38.596,
+     "ate": 39.136
     },
     {
-     "p": "a",
-     "de": 39.55,
-     "ate": 39.73
+     "p": "você",
+     "de": 39.396,
+     "ate": 39.556
     },
     {
-     "p": "equipe",
-     "de": 39.73,
-     "ate": 40.03
-    },
-    {
-     "p": "informa",
-     "de": 40.03,
-     "ate": 40.47
+     "p": "escolhe",
+     "de": 39.556,
+     "ate": 40.036
     },
     {
      "p": "o",
-     "de": 40.47,
-     "ate": 40.47
+     "de": 40.036,
+     "ate": 40.056
     },
     {
      "p": "valor.",
-     "de": 40.47,
-     "ate": 40.71
+     "de": 40.056,
+     "ate": 40.276
     }
    ]
   },
   {
    "id": "l4c",
    "inicio": 42.05,
-   "fim": 46.392,
-   "texto": "A retirada aparece no comprovante e no fechamento daquele caixa.",
+   "fim": 45.87,
+   "texto": "A retirada fica no comprovante e no fechamento do caixa.",
    "cliente": false,
    "palavras": [
     {
@@ -540,146 +520,111 @@
     {
      "p": "retirada",
      "de": 42.39,
-     "ate": 42.97
+     "ate": 42.91
     },
     {
-     "p": "aparece",
-     "de": 42.97,
-     "ate": 43.27
+     "p": "fica",
+     "de": 42.91,
+     "ate": 43.17
     },
     {
      "p": "no",
-     "de": 43.27,
-     "ate": 43.53
+     "de": 43.17,
+     "ate": 43.33
     },
     {
      "p": "comprovante",
-     "de": 43.53,
-     "ate": 44.23
+     "de": 43.33,
+     "ate": 44.05
     },
     {
      "p": "e",
-     "de": 44.23,
-     "ate": 44.39
+     "de": 44.05,
+     "ate": 44.19
     },
     {
      "p": "no",
-     "de": 44.39,
-     "ate": 44.47
+     "de": 44.19,
+     "ate": 44.27
     },
     {
      "p": "fechamento",
-     "de": 44.47,
-     "ate": 45.07
+     "de": 44.27,
+     "ate": 44.85
     },
     {
-     "p": "daquele",
-     "de": 45.07,
-     "ate": 45.49
+     "p": "do",
+     "de": 44.85,
+     "ate": 45.03
     },
     {
      "p": "caixa.",
-     "de": 45.49,
-     "ate": 45.99
+     "de": 45.03,
+     "ate": 45.55
     }
    ]
   },
   {
    "id": "l5a",
    "inicio": 46.85,
-   "fim": 52.91,
-   "texto": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo Wi-Fi do roteador do evento.",
+   "fim": 51.041,
+   "texto": "Com o BC Fichas, você também acompanha as vendas pelo celular.",
    "cliente": false,
    "palavras": [
     {
      "p": "Com",
      "de": 46.85,
-     "ate": 47.21
+     "ate": 47.23
     },
     {
      "p": "o",
-     "de": 47.21,
-     "ate": 47.31
+     "de": 47.23,
+     "ate": 47.33
     },
     {
      "p": "BC",
-     "de": 47.31,
-     "ate": 47.53
+     "de": 47.33,
+     "ate": 47.55
     },
     {
-     "p": "Fichas",
-     "de": 47.53,
-     "ate": 48.07
-    },
-    {
-     "p": "Rede,",
-     "de": 48.07,
-     "ate": 48.39
+     "p": "Fichas,",
+     "de": 47.55,
+     "ate": 48.21
     },
     {
      "p": "você",
-     "de": 48.73,
-     "ate": 48.91
+     "de": 48.45,
+     "ate": 48.65
+    },
+    {
+     "p": "também",
+     "de": 48.65,
+     "ate": 49.03
     },
     {
      "p": "acompanha",
-     "de": 48.91,
-     "ate": 49.47
+     "de": 49.03,
+     "ate": 49.57
     },
     {
      "p": "as",
-     "de": 49.47,
-     "ate": 49.61
+     "de": 49.57,
+     "ate": 49.69
     },
     {
      "p": "vendas",
-     "de": 49.61,
-     "ate": 49.89
-    },
-    {
-     "p": "no",
-     "de": 49.89,
-     "ate": 50.03
-    },
-    {
-     "p": "celular,",
-     "de": 50.03,
-     "ate": 50.51
+     "de": 49.69,
+     "ate": 49.99
     },
     {
      "p": "pelo",
-     "de": 50.77,
-     "ate": 50.95
+     "de": 49.99,
+     "ate": 50.21
     },
     {
-     "p": "Wi",
-     "de": 50.95,
-     "ate": 51.23
-    },
-    {
-     "p": "-Fi",
-     "de": 51.23,
-     "ate": 51.45
-    },
-    {
-     "p": "do",
-     "de": 51.45,
-     "ate": 51.59
-    },
-    {
-     "p": "roteador",
-     "de": 51.59,
-     "ate": 52.05
-    },
-    {
-     "p": "do",
-     "de": 52.05,
-     "ate": 52.17
-    },
-    {
-     "p": "evento.",
-     "de": 52.17,
-     "ate": 52.43
+     "p": "celular.",
+     "de": 50.21,
+     "ate": 50.63
     }
    ]
   },
@@ -710,47 +655,47 @@
   {
    "id": "l5c",
    "inicio": 55.508,
-   "fim": 58.097,
-   "texto": "E veja quanto cada caixa vendeu.",
+   "fim": 57.981,
+   "texto": "E veja quanto cada máquina vendeu.",
    "cliente": false,
    "palavras": [
     {
      "p": "E",
      "de": 55.508,
-     "ate": 55.848
+     "ate": 55.828
     },
     {
      "p": "veja",
-     "de": 55.848,
-     "ate": 56.228
+     "de": 55.828,
+     "ate": 56.168
     },
     {
      "p": "quanto",
-     "de": 56.228,
-     "ate": 56.468
+     "de": 56.168,
+     "ate": 56.388
     },
     {
      "p": "cada",
-     "de": 56.468,
-     "ate": 56.868
+     "de": 56.388,
+     "ate": 56.708
     },
     {
-     "p": "caixa",
-     "de": 56.868,
-     "ate": 57.268
+     "p": "máquina",
+     "de": 56.708,
+     "ate": 57.128
     },
     {
      "p": "vendeu.",
-     "de": 57.268,
-     "ate": 57.688
+     "de": 57.128,
+     "ate": 57.588
     }
    ]
   },
   {
    "id": "l6a",
    "inicio": 59.15,
-   "fim": 62.505,
-   "texto": "No fim da festa, você confere o dinheiro da gaveta.",
+   "fim": 62.354,
+   "texto": "No fim da festa, você confere se o caixa bateu.",
    "cliente": false,
    "palavras": [
     {
@@ -766,106 +711,101 @@
     {
      "p": "da",
      "de": 59.79,
-     "ate": 59.97
+     "ate": 59.99
     },
     {
      "p": "festa,",
-     "de": 59.97,
-     "ate": 60.39
+     "de": 59.99,
+     "ate": 60.31
     },
     {
      "p": "você",
-     "de": 60.63,
-     "ate": 60.85
+     "de": 60.31,
+     "ate": 60.61
     },
     {
      "p": "confere",
-     "de": 60.85,
-     "ate": 61.31
+     "de": 60.61,
+     "ate": 61.13
+    },
+    {
+     "p": "se",
+     "de": 61.13,
+     "ate": 61.29
     },
     {
      "p": "o",
-     "de": 61.31,
-     "ate": 61.37
+     "de": 61.29,
+     "ate": 61.39
     },
     {
-     "p": "dinheiro",
-     "de": 61.37,
-     "ate": 61.57
+     "p": "caixa",
+     "de": 61.39,
+     "ate": 61.65
     },
     {
-     "p": "da",
-     "de": 61.57,
-     "ate": 61.73
-    },
-    {
-     "p": "gaveta.",
-     "de": 61.73,
-     "ate": 62.15
+     "p": "bateu.",
+     "de": 61.65,
+     "ate": 62.07
     }
    ]
   },
   {
    "id": "l6b",
    "inicio": 63.75,
-   "fim": 67.372,
-   "texto": "E vê no relatório quanto vendeu em cada forma de pagamento.",
+   "fim": 67.337,
+   "texto": "O relatório mostra quanto entrou em cada forma de pagamento.",
    "cliente": false,
    "palavras": [
     {
-     "p": "E",
+     "p": "O",
      "de": 63.75,
      "ate": 64.09
     },
     {
-     "p": "vê",
-     "de": 64.09,
-     "ate": 64.29
-    },
-    {
-     "p": "no",
-     "de": 64.29,
-     "ate": 64.41
-    },
-    {
      "p": "relatório",
-     "de": 64.41,
-     "ate": 64.93
+     "de": 64.09,
+     "ate": 64.61
+    },
+    {
+     "p": "mostra",
+     "de": 64.61,
+     "ate": 64.81
     },
     {
      "p": "quanto",
-     "de": 64.93,
-     "ate": 65.17
+     "de": 64.81,
+     "ate": 65.21
     },
     {
-     "p": "vendeu",
-     "de": 65.17,
-     "ate": 65.65
+     "p": "entrou",
+     "de": 65.21,
+     "ate": 65.61
     },
     {
      "p": "em",
-     "de": 65.65,
-     "ate": 65.79
+     "de": 65.61,
+     "ate": 65.73
     },
     {
      "p": "cada",
-     "de": 65.79,
-     "ate": 65.97
+     "de": 65.73,
+     "ate": 65.93
     },
     {
      "p": "forma",
-     "de": 65.97,
-     "ate": 66.33
+     "de": 65.93,
+     "ate": 66.27
     },
     {
      "p": "de",
-     "de": 66.33,
-     "ate": 66.47
+     "de": 66.27,
+     "ate": 66.43
     },
     {
      "p": "pagamento.",
-     "de": 66.47,
-     "ate": 66.97
+     "de": 66.43,
+     "ate": 66.91
     }
    ]
   },
@@ -873,92 +813,92 @@
    "id": "l7a",
    "inicio": 68.6,
    "fim": 70.922,
-   "texto": "Quer a BC Fichas na sua festa?",
+   "texto": "Que tal um BC Fichas na festa?",
    "cliente": false,
    "palavras": [
     {
-     "p": "Quer",
+     "p": "Que",
      "de": 68.6,
      "ate": 68.92
     },
     {
-     "p": "a",
+     "p": "tal",
      "de": 68.92,
-     "ate": 69.04
+     "ate": 69.12
+    },
+    {
+     "p": "um",
+     "de": 69.12,
+     "ate": 69.26
     },
     {
      "p": "BC",
-     "de": 69.04,
-     "ate": 69.18
+     "de": 69.26,
+     "ate": 69.42
     },
     {
      "p": "Fichas",
-     "de": 69.18,
-     "ate": 69.72
+     "de": 69.42,
+     "ate": 69.96
     },
     {
      "p": "na",
-     "de": 69.72,
-     "ate": 69.86
-    },
-    {
-     "p": "sua",
-     "de": 69.86,
+     "de": 69.96,
      "ate": 70.08
     },
     {
      "p": "festa?",
      "de": 70.08,
-     "ate": 70.46
+     "ate": 70.36
     }
    ]
   },
   {
    "id": "l7b",
    "inicio": 71.272,
-   "fim": 73.896,
-   "texto": "Mande a cidade e a data pelo WhatsApp.",
+   "fim": 73.768,
+   "texto": "Mande a data e a cidade no WhatsApp.",
    "cliente": false,
    "palavras": [
     {
      "p": "Mande",
      "de": 71.272,
-     "ate": 71.792
+     "ate": 71.772
     },
     {
      "p": "a",
-     "de": 71.792,
-     "ate": 71.912
-    },
-    {
-     "p": "cidade",
-     "de": 71.912,
-     "ate": 72.212
-    },
-    {
-     "p": "e",
-     "de": 72.212,
-     "ate": 72.412
-    },
-    {
-     "p": "a",
-     "de": 72.412,
-     "ate": 72.452
+     "de": 71.772,
+     "ate": 71.892
     },
     {
      "p": "data",
-     "de": 72.452,
-     "ate": 72.692
+     "de": 71.892,
+     "ate": 72.172
     },
     {
-     "p": "pelo",
-     "de": 72.692,
-     "ate": 72.952
+     "p": "e",
+     "de": 72.172,
+     "ate": 72.332
+    },
+    {
+     "p": "a",
+     "de": 72.332,
+     "ate": 72.412
+    },
+    {
+     "p": "cidade",
+     "de": 72.412,
+     "ate": 72.652
+    },
+    {
+     "p": "no",
+     "de": 72.652,
+     "ate": 72.892
     },
     {
      "p": "WhatsApp.",
-     "de": 72.952,
-     "ate": 73.332
+     "de": 72.892,
+     "ate": 73.192
     }
    ]
   }
@@ -971,10 +911,10 @@
   "cena2": 5.35,
   "treinamento": 6.1,
   "digitos": [
-   10.96,
-   11.26,
-   11.55,
-   11.86
+   10.94,
+   11.24,
+   11.54,
+   11.84
   ],
   "toque_abrir": 12.45,
   "impressao_abertura": 13.2,
@@ -982,50 +922,50 @@
   "toque_pastel": 15.15,
   "toque_bebidas": 15.85,
   "toque_refri": 16.45,
-  "zoom_fotos": 18.31,
-  "zoom_total": 20.8,
+  "zoom_fotos": 18.37,
+  "zoom_total": 20.96,
   "toque_pagamento": 23.9,
   "toque_dinheiro": 24.55,
-  "toque_nota20": 25.6,
-  "destaque_troco": 26.93,
-  "toque_confirmar": 28.69,
-  "impressao_fichas": 28.94,
-  "destacar_fichas": 32.03,
-  "nome_festa": 33.3,
-  "entregar": 34.18,
-  "zoom_festa": 33.1,
-  "zoom_festa_fim": 33.93,
+  "toque_nota20": 25.28,
+  "destaque_troco": 26.89,
+  "toque_confirmar": 28.68,
+  "impressao_fichas": 28.93,
+  "destacar_fichas": 31.73,
+  "nome_festa": 33.24,
+  "entregar": 34.09,
+  "zoom_festa": 33.04,
+  "zoom_festa_fim": 33.84,
   "sem_internet": 28.9,
-  "bobinas": 32.58,
+  "bobinas": 32.28,
   "cena5": 35.4,
   "toque_sangria": 36.45,
-  "toque_nota10": 39.68,
-  "lupa_sangria": 39.88,
-  "toque_registrar": 41.03,
-  "impressao_sangria": 41.23,
-  "sangria_fim": 41.48,
-  "comprovante_close": 43.41,
-  "guardar_comprovante": 46.09,
-  "celular": 46.49,
-  "rede": 47.09,
-  "wifi": 47.69,
+  "toque_nota10": 39.35,
+  "lupa_sangria": 39.55,
+  "toque_registrar": 40.65,
+  "impressao_sangria": 40.85,
+  "sangria_fim": 41.1,
+  "comprovante_close": 43.21,
+  "guardar_comprovante": 45.57,
+  "celular": 45.97,
+  "rede": 50.84,
+  "wifi": 51.44,
   "toque_atualizar": 54.03,
   "atualizado": 54.53,
-  "toque_maquinas": 56.72,
-  "destaque_caixa01": 57.17,
+  "toque_maquinas": 56.56,
+  "destaque_caixa01": 57.01,
   "cena7": 59.0,
   "toque_fechar": 59.3,
   "digitos_fechamento": [
-   60.22,
-   60.52,
-   60.82,
-   61.12
+   60.24,
+   60.54,
+   60.84,
+   61.14
   ],
-  "destaque_confere": 61.27,
-  "toque_fechar_imprimir": 62.3,
-  "impressao_fechamento": 62.5,
-  "relatorio_close": 63.65,
-  "relatorio_gaveta": 66.45,
+  "destaque_confere": 61.29,
+  "toque_fechar_imprimir": 62.15,
+  "impressao_fechamento": 62.35,
+  "relatorio_close": 63.5,
+  "relatorio_gaveta": 66.41,
   "final": 68.5,
   "orcamento": 68.85,
   "whatsapp": 69.18,
@@ -1045,22 +985,22 @@
   },
   {
    "doc": "02-ficha-pastel",
-   "inicio": 29.12,
+   "inicio": 29.11,
    "dur": 0.88
   },
   {
    "doc": "03-ficha-refrigerante",
-   "inicio": 30.1,
+   "inicio": 30.09,
    "dur": 0.8
   },
   {
    "doc": "04-comprovante-sangria",
-   "inicio": 41.23,
+   "inicio": 40.85,
    "dur": 0.58
   },
   {
    "doc": "05-relatorio-fechamento",
-   "inicio": 62.5,
+   "inicio": 62.35,
    "dur": 0.95
   }
  ],
@@ -1076,19 +1016,19 @@
   },
   {
    "tipo": "toque",
-   "t": 10.96
+   "t": 10.94
   },
   {
    "tipo": "toque",
-   "t": 11.26
+   "t": 11.24
   },
   {
    "tipo": "toque",
-   "t": 11.55
+   "t": 11.54
   },
   {
    "tipo": "toque",
-   "t": 11.86
+   "t": 11.84
   },
   {
    "tipo": "toque",
@@ -1121,29 +1061,29 @@
   },
   {
    "tipo": "toque",
-   "t": 25.6
+   "t": 25.28
   },
   {
    "tipo": "toque",
-   "t": 28.69
+   "t": 28.68
   },
   {
    "tipo": "gaveta",
-   "t": 28.790000000000003
+   "t": 28.78
   },
   {
    "tipo": "impressora",
-   "t": 29.12,
+   "t": 29.11,
    "dur": 0.88
   },
   {
    "tipo": "impressora",
-   "t": 30.1,
+   "t": 30.09,
    "dur": 0.8
   },
   {
    "tipo": "papel",
-   "t": 32.03
+   "t": 31.73
   },
   {
    "tipo": "toque",
@@ -1151,28 +1091,28 @@
   },
   {
    "tipo": "toque",
-   "t": 39.68
+   "t": 39.35
   },
   {
    "tipo": "toque",
-   "t": 41.03
+   "t": 40.65
   },
   {
    "tipo": "gaveta",
-   "t": 41.15
+   "t": 40.769999999999996
   },
   {
    "tipo": "impressora",
-   "t": 41.23,
+   "t": 40.85,
    "dur": 0.58
   },
   {
    "tipo": "papel",
-   "t": 43.26
+   "t": 43.06
   },
   {
    "tipo": "passagem",
-   "t": 46.49
+   "t": 45.97
   },
   {
    "tipo": "toque_celular",
@@ -1184,7 +1124,7 @@
   },
   {
    "tipo": "toque_celular",
-   "t": 56.72
+   "t": 56.56
   },
   {
    "tipo": "toque",
@@ -1192,32 +1132,32 @@
   },
   {
    "tipo": "toque",
-   "t": 60.22
+   "t": 60.24
   },
   {
    "tipo": "toque",
-   "t": 60.52
+   "t": 60.54
   },
   {
    "tipo": "toque",
-   "t": 60.82
+   "t": 60.84
   },
   {
    "tipo": "toque",
-   "t": 61.12
+   "t": 61.14
   },
   {
    "tipo": "toque",
-   "t": 62.3
+   "t": 62.15
   },
   {
    "tipo": "impressora",
-   "t": 62.5,
+   "t": 62.35,
    "dur": 0.95
   },
   {
    "tipo": "papel",
-   "t": 63.53
+   "t": 63.38
   },
   {
    "tipo": "passagem",
@@ -1227,28 +1167,27 @@
  "legendas": [
   {
    "de": 0.3,
-   "ate": 3.081,
+   "ate": 2.814,
    "linhas": [
-    "— Um pastel e um refrigerante,",
-    "por favor."
+    "— Um pastel e um refri, por favor."
    ],
    "cliente": true
   },
   {
    "de": 5.4,
-   "ate": 9.075,
+   "ate": 8.959,
    "linhas": [
-    "A BC Fichas já chega",
-    "com o cardápio da sua festa."
+    "Com o BC Fichas,",
+    "o seu cardápio já vem pronto."
    ],
    "cliente": false
   },
   {
-   "de": 9.275,
-   "ate": 13.739,
+   "de": 9.28,
+   "ate": 13.512,
    "linhas": [
-    "Pra começar, a equipe informa",
-    "o troco inicial e abre o caixa."
+    "Antes de vender,",
+    "é só digitar o troco e abrir o caixa."
    ],
    "cliente": false
   },
@@ -1263,77 +1202,77 @@
   },
   {
    "de": 18.124,
-   "ate": 23.413,
+   "ate": 21.084,
    "linhas": [
-    "As fotos ajudam a encontrar os produtos,",
-    "e o total já aparece ali do lado."
+    "Com as fotos,",
+    "ninguém se perde na correria,"
+   ],
+   "cliente": false
+  },
+  {
+   "de": 21.124,
+   "ate": 23.157,
+   "linhas": [
+    "e o total aparece na hora."
    ],
    "cliente": false
   },
   {
    "de": 24.25,
-   "ate": 26.497,
+   "ate": 26.45,
    "linhas": [
-    "Pagou com uma nota de vinte?"
+    "Pagou com 20 reais?"
    ],
    "cliente": false
   },
   {
-   "de": 26.647,
-   "ate": 28.882,
+   "de": 26.6,
+   "ate": 28.87,
    "linhas": [
-    "A tela calcula o troco."
+    "O troco já vem calculado."
    ],
    "cliente": false
   },
   {
    "de": 31.3,
-   "ate": 34.975,
+   "ate": 34.894,
    "linhas": [
-    "Sai uma ficha por item,",
+    "Uma ficha para cada item,",
     "com o nome da sua festa."
    ],
    "cliente": false
   },
   {
    "de": 35.75,
-   "ate": 38.38,
+   "ate": 38.206,
    "linhas": [
-    "Precisou recolher dinheiro da gaveta?"
+    "E como tirar dinheiro da gaveta?"
    ],
    "cliente": false
   },
   {
-   "de": 38.43,
-   "ate": 41.362,
+   "de": 38.256,
+   "ate": 40.979,
    "linhas": [
-    "Em Sangria, a equipe informa o valor."
+    "Em Sangria, você escolhe o valor."
    ],
    "cliente": false
   },
   {
    "de": 42.05,
-   "ate": 46.642,
+   "ate": 46.12,
    "linhas": [
-    "A retirada aparece no comprovante",
-    "e no fechamento daquele caixa."
+    "A retirada fica no comprovante",
+    "e no fechamento do caixa."
    ],
    "cliente": false
   },
   {
    "de": 46.85,
-   "ate": 50.73,
+   "ate": 51.291,
    "linhas": [
-    "Com o BC Fichas Rede, você acompanha",
-    "as vendas no celular,"
-   ],
-   "cliente": false
-  },
-  {
-   "de": 50.77,
-   "ate": 53.16,
-   "linhas": [
-    "pelo Wi-Fi do roteador do evento."
+    "Com o BC Fichas, você também acompanha",
+    "as vendas pelo celular."
    ],
    "cliente": false
   },
@@ -1347,26 +1286,26 @@
   },
   {
    "de": 55.508,
-   "ate": 58.347,
+   "ate": 58.231,
    "linhas": [
-    "E veja quanto cada caixa vendeu."
+    "E veja quanto cada máquina vendeu."
    ],
    "cliente": false
   },
   {
    "de": 59.15,
-   "ate": 62.755,
+   "ate": 62.604,
    "linhas": [
-    "No fim da festa, você confere",
-    "o dinheiro da gaveta."
+    "No fim da festa,",
+    "você confere se o caixa bateu."
    ],
    "cliente": false
   },
   {
    "de": 63.75,
-   "ate": 67.622,
+   "ate": 67.587,
    "linhas": [
-    "E vê no relatório quanto vendeu",
+    "O relatório mostra quanto entrou",
     "em cada forma de pagamento."
    ],
    "cliente": false
@@ -1375,15 +1314,15 @@
    "de": 68.6,
    "ate": 71.172,
    "linhas": [
-    "Quer a BC Fichas na sua festa?"
+    "Que tal um BC Fichas na festa?"
    ],
    "cliente": false
   },
   {
    "de": 71.272,
-   "ate": 74.146,
+   "ate": 74.018,
    "linhas": [
-    "Mande a cidade e a data pelo WhatsApp."
+    "Mande a data e a cidade no WhatsApp."
    ],
    "cliente": false
   }

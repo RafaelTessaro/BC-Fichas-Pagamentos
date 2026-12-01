@@ -538,9 +538,9 @@ cena(M.sangria_fim, M.celular + .25, raiz => ({ p: papelGrande(raiz, "04-comprov
   p.e.style.opacity = k;
 });
 
-// 6. O painel no celular (BC Fichas Rede, pelo Wi-Fi do evento)
-// Celular à esquerda e a ampliação à direita; a etiqueta "BC Fichas Rede" fica em cima da ampliação, sem cobrir
-// o celular. As capturas têm 824 px de largura (412 px CSS do painel, 2x).
+// 6. O painel no celular, pelo Wi-Fi do evento
+// Celular à esquerda e a ampliação à direita; a etiqueta do Wi-Fi fica em cima da ampliação, sem cobrir o celular,
+// e entra no respiro logo depois da fala. As capturas têm 824 px de largura (412 px CSS do painel, 2x).
 const CEL = { x: 206, y: 16, k: 380 / 824 };
 const LUPA = { x: 690, y: 140, escala: 1.28 };
 const RECORTE = { painel: [12, 120, 800, 560], maquinas: [12, 386, 800, 560] };
@@ -579,7 +579,7 @@ cena(M.celular, M.cena7 - .2, raiz => {
     lupaImgs[n] = img(`../material/celular/${n}.png`, lupa, null, { opacity: 0, width: "824px", transformOrigin: "0 0" });
   const lupaCarregando = botaoAtualizando(lupa, 2 * LUPA.escala);
   const marcas = new Marcas(raiz);
-  const rot = rotulo(raiz, "wifi", "BC Fichas Rede · Wi-Fi do evento", LUPA.x, 36);
+  const rot = rotulo(raiz, "wifi", "Wi-Fi do evento · sem baixar aplicativo", LUPA.x, 36);
   return { fundoMaq, bolas, cel, telas, carregando, lupa, lupaImgs, lupaCarregando, marcas, rot };
 }, (t, d) => {
   d.fundoMaq.mostrar("13-venda-ultimo-troco");
@@ -684,9 +684,8 @@ cena(M.final, 99, raiz => {
   orc.textContent = "Peça seu orçamento";
   const zap = el("div", "zap", raiz, { left: "110px", top: "470px" });
   zap.innerHTML = `<div class="bola">${ICONE.zap}</div><div class="numero">(19) 3023-9050</div>`;
-  const sub = el("div", "sub", raiz, { left: "114px", top: "622px" });
-  sub.textContent = "Mande a cidade e a data do seu evento";
-  return { luzes, maq, f1, f2, marca, orc, zap, sub };
+  // (o pedido "mande a data e a cidade" fica na voz e na legenda, logo abaixo do número: não repete aqui)
+  return { luzes, maq, f1, f2, marca, orc, zap };
 }, (t, d) => {
   const t0 = M.final;
   d.maq.mostrar("04-venda-vazia");
@@ -709,7 +708,6 @@ cena(M.final, 99, raiz => {
   d.zap.style.opacity = seg(t, M.whatsapp - .05, M.whatsapp + .2);
   d.zap.style.transform = `scale(${.9 + .1 * kz})`;
   d.zap.style.transformOrigin = "0 50%";
-  anima(d.sub, M.whatsapp + .4, 16);
   d.luzes.style.opacity = seg(t, t0, t0 + 1);
 });
 
@@ -748,7 +746,7 @@ window.render = function (t) {
 const camadaRotulos = el("div", "camada", palco);
 const rotulos = {
   treino: rotulo(camadaRotulos, "turma", "Treinamento incluído", 70, 42),
-  internet: rotulo(camadaRotulos, "offline", "Venda e impressão sem internet", 70, 42),
+  internet: rotulo(camadaRotulos, "offline", "Vende e imprime sem internet", 70, 42),
   bobinas: rotulo(camadaRotulos, "bobina", "Você só paga pelas bobinas que usar", 70, 42),
 };
 palco.appendChild(faixa);

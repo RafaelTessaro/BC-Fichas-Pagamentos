@@ -146,10 +146,10 @@ for f in linha["falas"]:
         voz = voz + 0.25 * filtro(voz, "band", [2500, 5000])
         voz = comprimir(voz, -24, 3.0, ataque=0.004, soltura=0.09)
         colocar(locucao, f["inicio"], voz[:, 0])
-# A locução sai com os picos controlados antes da soma: pico real até 11,5 dB acima do volume dela (assim o
+# A locução sai com os picos controlados antes da soma: pico real até 11 dB acima do volume dela (assim o
 # limitador final quase não trabalha e não mexe na voz)
 locucao = girar_fase(locucao)
-locucao, reducao = limitar(locucao, lufs(locucao) + 11.5)
+locucao, reducao = limitar(locucao, lufs(locucao) + 11.0)
 print(f"locução: limitador tirou até {reducao:.1f} dB")
 locucao *= db(-3) / max(1e-9, np.abs(locucao).max())
 cliente *= db(-9) / max(1e-9, np.abs(cliente).max())

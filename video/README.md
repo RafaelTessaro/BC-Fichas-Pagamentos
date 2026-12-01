@@ -1,9 +1,11 @@
 # Vídeo de apresentação (prévia de 75 s)
 
-Prévia do filme comercial da locação da BC Fichas, montada sem filmagem: telas, fichas e painel gerados pelo
-próprio programa (versão Rede) com o evento de exemplo **Arraiá da Praça**, fotos da máquina do site,
-locução guia com voz sintética, trilha original e legendas. As cenas de operação, impressão e entrega devem
-ser trocadas por filmagens reais (lista de captação no documento do Claude).
+Prévia do filme comercial da locação do BC Fichas, montada sem filmagem: telas, fichas e painel gerados pelo
+próprio programa (a versão com o painel do celular) com o evento de exemplo **Arraiá da Praça**, fotos da
+máquina do site, locução guia com voz sintética, trilha original e legendas. A máquina não aparece imprimindo:
+em cada etapa entra só o papel daquela etapa (ficha, comprovante ou relatório), com o som da impressora. As cenas
+de operação, do papel e da entrega devem ser trocadas por filmagens reais (lista de captação no documento do
+Claude).
 
 ## Arquivos prontos (`saida/`)
 
@@ -22,7 +24,9 @@ Precisa de .NET 10, libfaketime, Chromium/Playwright, ffmpeg e Python 3 com `pip
    `rede/tests/BCFichas.Tests/Video/VideoDaApresentacaoTests.cs` (só roda quando chamado por este script).
 2. `python audio/locucao.py <pasta-dos-modelos>` — falas (vozes `pt_BR-cadu-medium` e `pt_BR-faber-medium`
    do [Piper](https://huggingface.co/rhasspy/piper-voices)); depois `python audio/palavras.py`. Com
-   `--so l5b,l5c` os dois refazem só essas falas (a voz sintética sai um pouco diferente a cada geração).
+   `--so l5b,l5c` os dois refazem só essas falas (a voz sintética sai um pouco diferente a cada geração). Com
+   `--tomadas 6`, a locução gera 6 tomadas de cada fala e fica com a que o reconhecimento de voz entende melhor;
+   depois confira se cada fala cabe no tempo dela (`linha.py` avisa quando uma encosta na outra).
 3. `python linha.py` — linha do tempo (`cenas/linha.js`, `audio/eventos.json`) e legendas (`saida/*.srt`).
 4. `python audio/trilha.py` e `python audio/mixar.py` — trilha e mixagem (-15 LUFS, pico até -3 dBTP, com
    limitador que antecipa os picos em vez de recortar a onda).

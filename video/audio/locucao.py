@@ -60,8 +60,10 @@ def extenso(n):
 
 def palavras_de(texto):
     """Palavras para comparar o que a voz disse com o texto: minúsculas, sem acento nem pontuação, números por
-    extenso e as grafias da voz ("uátsap", "uai-fai") iguais às do texto."""
+    extenso, "R$ 20" como "vinte reais" (o reconhecimento escreve das duas formas) e as grafias da voz ("uátsap",
+    "uai-fai") iguais às do texto."""
     t = texto.lower().replace("uátsap", "whatsapp").replace("uai-fai", "wi-fi").replace("wi-fi", "wifi")
+    t = re.sub(r"r\$\s*(\d+)", r"\1 reais", t)
     t = re.sub(r"\d+", lambda m: extenso(m.group()), t)
     t = "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
     return re.findall(r"[a-z]+", t)
