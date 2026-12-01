@@ -18,7 +18,7 @@ Claude).
 ## Como refazer
 
 Precisa de .NET 10, libfaketime, Chromium/Playwright, ffmpeg e Python 3 com `piper-tts`, `numpy`, `scipy`
-(e `faster-whisper` para o tempo das palavras).
+(e `faster-whisper` para o tempo das palavras e a escolha das tomadas, `pyworld` para o tom de pergunta).
 
 1. `./gerar-telas.sh` — telas, fichas, comprovantes e painel do celular (`material/`), pelo teste
    `rede/tests/BCFichas.Tests/Video/VideoDaApresentacaoTests.cs` (só roda quando chamado por este script).
@@ -26,7 +26,11 @@ Precisa de .NET 10, libfaketime, Chromium/Playwright, ffmpeg e Python 3 com `pip
    do [Piper](https://huggingface.co/rhasspy/piper-voices)); depois `python audio/palavras.py`. Com
    `--so l5b,l5c` os dois refazem só essas falas (a voz sintética sai um pouco diferente a cada geração). Com
    `--tomadas 6`, a locução gera 6 tomadas de cada fala e fica com a que o reconhecimento de voz entende melhor;
-   depois confira se cada fala cabe no tempo dela (`linha.py` avisa quando uma encosta na outra).
+   depois confira se cada fala cabe no tempo dela (`linha.py` avisa quando uma encosta na outra). Em seguida,
+   `python audio/pergunta.py` dá o tom de pergunta às falas com o campo `pergunta` no `roteiro.json` (a voz
+   sintética diz "Pagou com vinte reais?" como afirmação; o script sobe o tom em "reais" sem mudar a duração).
+   Os tempos desse campo valem para a tomada gravada: se a fala for refeita, veja o tom da tomada nova com
+   `python audio/pergunta.py --mostrar l3a` e acerte os tempos.
 3. `python linha.py` — linha do tempo (`cenas/linha.js`, `audio/eventos.json`) e legendas (`saida/*.srt`).
 4. `python audio/trilha.py` e `python audio/mixar.py` — trilha e mixagem (-15 LUFS, pico até -3 dBTP, com
    limitador que antecipa os picos em vez de recortar a onda).

@@ -138,5 +138,10 @@ for f in roteiro["falas"]:
         w.writeframes(pcm.tobytes())
     duracoes[f["id"]] = round(len(pcm) / taxa, 3)
     print(f"{f['id']:8s} {duracoes[f['id']]:6.2f}s  {texto}")
+    # tomada nova: a cópia sem o tom de pergunta (audio/pergunta.py) era da tomada antiga
+    (saida / f"{f['id']}-sem-pergunta.wav").unlink(missing_ok=True)
+    if "pergunta" in f:
+        print(f"         (tem 'pergunta': veja o tom com 'python pergunta.py --mostrar {f['id']}', acerte os tempos "
+              "no roteiro.json e rode 'python pergunta.py')")
 
 (saida / "duracoes.json").write_text(json.dumps(duracoes, indent=1), encoding="utf-8")

@@ -1,5 +1,5 @@
 {
- "_sobre": "Falas do vídeo de 75 s. 'texto' vai para a legenda; 'fala' (quando existe) é o que a voz sintética lê; 'trocas' corrige fonemas da voz (ex.: o g de Sangria). 'inicio' em segundos; sem 'inicio', entra depois da fala anterior com 'pausa'.",
+ "_sobre": "Falas do vídeo de 75 s. 'texto' vai para a legenda; 'fala' (quando existe) é o que a voz sintética lê; 'trocas' corrige fonemas da voz (ex.: o g de Sangria); 'pergunta' dá o tom de pergunta à fala (audio/pergunta.py, com os tempos da tomada gravada). 'inicio' em segundos; sem 'inicio', entra depois da fala anterior com 'pausa'.",
  "falas": [
   {
    "id": "cliente",
@@ -31,7 +31,14 @@
    "id": "l3a",
    "inicio": 24.25,
    "texto": "Pagou com 20 reais?",
-   "fala": "Pagou com vinte reais?"
+   "fala": "Pagou com vinte reais?",
+   "pergunta": {
+    "de": 0.8,
+    "sobe": 1.18,
+    "ate": 1.46,
+    "grave": 112,
+    "agudo": 225
+   }
   },
   {
    "id": "l3b",
