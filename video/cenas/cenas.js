@@ -5,7 +5,7 @@ const L = window.LINHA, M = L.momentos, G = L.geometria;
 const AREA = 900;                    // a faixa de baixo (900-1080) é das legendas
 const K0 = 1.06;                     // escala da tela do caixa no plano aberto
 const TROCA = .1;                    // a tela responde 0,1 s depois do toque (e o anel do toque some aí)
-const BORDA = 5;                     // traço da moldura verde (.destaque no index.html)
+const BORDA = 5, BORDA_FINA = 3;     // traço da moldura verde (.destaque e .destaque.fino no index.html)
 const parametros = new URLSearchParams(location.search);
 const MARCACOES = parametros.get("marcacoes") === "1";
 
@@ -202,18 +202,21 @@ class Marcas {
     Object.assign(o.dedo.style, { left: -rd + "px", top: -rd + "px", width: 2 * rd + "px", height: 2 * rd + "px",
       opacity: janela(dt, -.16, .22, .1, .14) * some });
   }
-  // folga: distância do alvo até o lado de dentro do traço, igual nos quatro lados
-  moldura(t, de, ate, [x, y, w, h], folga = 12) {
+  // folga: distância do alvo até o lado de dentro do traço, igual nos quatro lados. fino: traço de 3 px sem o anel
+  // escuro (onde o vizinho fica perto demais para a moldura normal)
+  moldura(t, de, ate, [x, y, w, h], folga = 12, fino = false) {
     const a = janela(t, de, ate, .25, .25);
     if (a <= 0) return;
     const o = this.molduras[this.molduras_usadas++];
     if (!o) return;
     mostrar(o, true);
+    o.classList.toggle("fino", fino);
+    const traco = fino ? BORDA_FINA : BORDA;
     const k = .96 + .04 * sai(seg(t, de, de + .3));
     const cx = x + w / 2, cy = y + h / 2;
     const W = (w + 2 * folga) * k, H = (h + 2 * folga) * k;
-    // (o traço de 5 px do .destaque fica por fora da largura e da altura: desconta para a moldura ficar centrada)
-    Object.assign(o.style, { left: cx - W / 2 - BORDA + "px", top: cy - H / 2 - BORDA + "px", width: W + "px",
+    // (o traço do .destaque fica por fora da largura e da altura: desconta para a moldura ficar centrada)
+    Object.assign(o.style, { left: cx - W / 2 - traco + "px", top: cy - H / 2 - traco + "px", width: W + "px",
       height: H + "px", opacity: a });
   }
   terminar() {
@@ -459,8 +462,8 @@ cena(M.cena2_fim, M.toque_pagamento - .02, raiz => {
     marcas.toque(t, M.toque_bebidas, centroNoPalco(tela, G.venda.bebidas), 1.0);
     marcas.toque(t, M.toque_refri, centroNoPalco(tela, G.venda.refrigerante), 1.2);
     marcas.toque(t, M.toque_pagamento, centroNoPalco(tela, G.venda.pagamento), 1.1, true);
-    const tot = G.venda.total;
-    marcas.moldura(t, M.zoom_total + .5, M.toque_pagamento - .15, retangulo(tela, [912, tot[1] - 8, 344, tot[3] + 8]), 4);
+    // (justa no texto "TOTAL ... R$ 15,00", em traço fino: o botão PAGAMENTO fica a 13 px do texto)
+    marcas.moldura(t, M.zoom_total + .5, M.toque_pagamento - .15, retangulo(tela, [925, 651, 329, 39]), 5, true);
     marcas.terminar();
     const a = janela(t, M.zoom_total + .35, M.toque_pagamento - .1, .35, .2);
     mostrar(lupa.card, a > 0);
@@ -484,8 +487,9 @@ cena(M.toque_pagamento - .02, M.maquina_confirmar, raiz => ({ tela: new Tela(rai
     marcas.toque(t, M.toque_dinheiro, centroNoPalco(tela, G.pagamento.dinheiro), 1.1, true);
     marcas.toque(t, M.toque_nota20, centroNoPalco(tela, G.pagamento["nota-20"]), 1.0);
     const tr = G.pagamento.troco, vt = G.pagamento["valor-troco"];
+    // (a caixa verde do troco, com folga pequena: os botões de nota ficam logo acima e o Confirmar logo abaixo)
     marcas.moldura(t, M.destaque_troco, M.maquina_confirmar,
-      retangulo(tela, [tr[0] - 16, Math.min(tr[1], vt[1]) - 14, vt[0] + vt[2] - tr[0] + 32, Math.max(tr[3], vt[3]) + 28]));
+      retangulo(tela, [tr[0] - 16, Math.min(tr[1], vt[1]) - 10, vt[0] + vt[2] - tr[0] + 32, Math.max(tr[3], vt[3]) + 20]), 6);
     marcas.terminar();
   });
 
@@ -717,7 +721,8 @@ cena(M.cena7, M.toque_fechar_imprimir + TROCA, raiz => ({ tela: new Tela(raiz), 
     marcas.toque(t, M.toque_fechar, centroNoPalco(tela, G.venda.fechar), 1.0, true);
     const teclas = ["5", "5", "0", "0"];
     M.digitos_fechamento.forEach((d, i) => marcas.toque(t, d, centroNoPalco(tela, G.fechamento[teclas[i]]), .9));
-    marcas.moldura(t, M.destaque_confere, M.toque_fechar_imprimir - .05, retangulo(tela, G.fechamento.confere), 4);
+    // (justa no texto "Confere com o esperado": o campo R$ 55,00 fica logo acima e as teclas logo abaixo)
+    marcas.moldura(t, M.destaque_confere, M.toque_fechar_imprimir - .05, retangulo(tela, [1043, 274, 192, 15]), 4);
     marcas.toque(t, M.toque_fechar_imprimir, centroNoPalco(tela, G.fechamento.fechar), 1.1, true);
     marcas.terminar();
   });
