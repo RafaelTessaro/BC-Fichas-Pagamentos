@@ -55,15 +55,15 @@ M = {}
 # 1. Abertura do filme (00:00-00:05): o pedido falado, a ficha de pastel e a máquina inteira
 M["teaser_toque_pastel"] = round(palavra("cliente", "pastel") - 0.02, 2)
 M["teaser_impressao"] = 2.55
-M["teaser_revelar"] = 3.55
-M["titulo"] = 3.85
+M["teaser_revelar"] = 3.35
+M["titulo"] = 3.45                  # o título fica inteiro na tela por ~1,5 s antes do corte
 # 2. Início do turno (00:05-00:14)
-M["cena2"] = 5.0
+M["cena2"] = 5.35
 M["treinamento"] = 6.1
 inicial = palavra("l1b", "troco")
 M["digitos"] = [round(inicial - 0.48 + 0.30 * i, 2) for i in range(4)]
 M["toque_abrir"] = 12.45
-M["impressao_abertura"] = 12.62
+M["impressao_abertura"] = 13.20     # depois de "...e abre o caixa": a impressora não cobre a fala
 M["cena2_fim"] = 14.30
 # 3. O pedido (00:14-00:24)
 M["toque_pastel"] = round(palavra("l2a", "pastel") - 0.05, 2)
@@ -82,37 +82,43 @@ M["fichas_close"] = 31.25
 M["destacar_fichas"] = round(palavra("l3c", "ficha") + 0.05, 2)
 M["nome_festa"] = round(palavra("l3c", "nome") - 0.10, 2)
 M["entregar"] = round(F["l3c"]["fim"] - 0.55, 2)
+M["zoom_festa"] = round(M["nome_festa"] - 0.20, 2)          # close no nome da festa na ficha
+M["zoom_festa_fim"] = round(M["entregar"] - 0.25, 2)
 M["sem_internet"] = 29.05
 M["bobinas"] = 32.35
 # 5. Sangria (00:35-00:46)
 M["cena5"] = 35.40
 M["toque_sangria"] = 36.45
-M["toque_nota10"] = round(palavra("l4b", "valor") - 0.38, 2)
-M["toque_registrar"] = round(F["l4b"]["fim"] + 0.30, 2)
-M["impressao_sangria"] = round(M["toque_registrar"] + 0.22, 2)
+M["toque_nota10"] = round(palavra("l4b", "equipe") - 0.05, 2)
+# ampliação com "Depois da sangria: R$ 55,00" e "Imprimir comprovante: Sim" enquanto a voz diz "informa o valor"
+M["lupa_sangria"] = round(M["toque_nota10"] + 0.20, 2)
+M["toque_registrar"] = round(F["l4b"]["fim"] - 0.08, 2)
+M["impressao_sangria"] = round(M["toque_registrar"] + 0.20, 2)
+M["sangria_fim"] = round(M["toque_registrar"] + 0.45, 2)    # a tela com R$ 55,00 fica um instante antes do corte
 M["comprovante_close"] = round(palavra("l4c", "comprovante") - 0.12, 2)
-M["guardar_comprovante"] = 45.45
+M["guardar_comprovante"] = round(F["l4c"]["fim"] - 0.30, 2)
 # 6. Painel no celular (00:46-00:59)
-M["celular"] = 45.85
-M["rede"] = 46.60
+M["celular"] = round(M["guardar_comprovante"] + 0.40, 2)
+M["rede"] = round(M["celular"] + 0.60, 2)
 M["wifi"] = round(palavra("l5a", "Wi") - 0.05, 2)
 M["toque_atualizar"] = round(palavra("l5b", "Atualizar") + 0.02, 2)
-M["atualizado"] = round(M["toque_atualizar"] + 0.62, 2)
-M["toque_maquinas"] = round(palavra("l5b", "caixa") - 0.15, 2)
+M["atualizado"] = round(M["toque_atualizar"] + 0.50, 2)
+M["toque_maquinas"] = round(palavra("l5c", "caixa") - 0.15, 2)
 M["destaque_caixa01"] = round(M["toque_maquinas"] + 0.45, 2)
 # 7. Fechamento (00:59-01:08)
 M["cena7"] = 59.0
 M["toque_fechar"] = 59.30
-M["digitos_fechamento"] = [round(palavra("l6", "festa") + 0.25 + 0.30 * i, 2) for i in range(4)]
+M["digitos_fechamento"] = [round(palavra("l6a", "festa") + 0.25 + 0.30 * i, 2) for i in range(4)]
 M["destaque_confere"] = round(M["digitos_fechamento"][-1] + 0.15, 2)
-M["toque_fechar_imprimir"] = round(palavra("l6", "dinheiro") + 0.62, 2)
+M["toque_fechar_imprimir"] = round(F["l6a"]["fim"] - 0.20, 2)
 # (a confirmação "Fechar o caixa?" fica fora da montagem: do toque já corta para o relatório saindo)
 M["impressao_fechamento"] = round(M["toque_fechar_imprimir"] + 0.20, 2)
 M["relatorio_close"] = round(M["impressao_fechamento"] + 1.15, 2)
-M["relatorio_formas"] = round(max(M["relatorio_close"] + 0.35, palavra("l6", "forma") - 0.20), 2)
+# o relatório: vendas por forma de pagamento e, no fim, o dinheiro da gaveta (com a sangria)
+M["relatorio_gaveta"] = round(palavra("l6b", "pagamento") - 0.02, 2)
 # 8. Cartela final (01:08-01:15)
-M["final"] = 67.45
-M["orcamento"] = 68.30
+M["final"] = 68.50
+M["orcamento"] = round(M["final"] + 0.35, 2)
 M["whatsapp"] = round(GRADE + 31 * COMPASSO, 2)
 M["parado"] = 71.0
 M["acorde_final"] = round(GRADE + 32 * COMPASSO, 2)
@@ -120,13 +126,21 @@ M["acorde_final"] = round(GRADE + 32 * COMPASSO, 2)
 # ---------------------------------------------------------------- impressões (o som e o papel saindo)
 # Cada documento: começa, sai em 'dur' segundos e a guilhotina corta no fim
 impressoes = [
-    {"doc": "02-ficha-pastel", "inicio": M["teaser_impressao"], "dur": 0.85},
+    {"doc": "02-ficha-pastel", "inicio": M["teaser_impressao"], "dur": 0.70},
     {"doc": "01-comprovante-abertura", "inicio": M["impressao_abertura"], "dur": 0.62},
-    {"doc": "02-ficha-pastel", "inicio": M["impressao_fichas"] + 0.18, "dur": 0.88},
-    {"doc": "03-ficha-refrigerante", "inicio": M["impressao_fichas"] + 1.16, "dur": 0.80},
+    {"doc": "02-ficha-pastel", "inicio": round(M["impressao_fichas"] + 0.18, 2), "dur": 0.88},
+    {"doc": "03-ficha-refrigerante", "inicio": round(M["impressao_fichas"] + 1.16, 2), "dur": 0.80},
     {"doc": "04-comprovante-sangria", "inicio": M["impressao_sangria"], "dur": 0.58},
-    {"doc": "05-relatorio-fechamento", "inicio": M["impressao_fechamento"], "dur": 1.05},
+    {"doc": "05-relatorio-fechamento", "inicio": M["impressao_fechamento"], "dur": 0.95},
 ]
+# A impressora (com a guilhotina, ~0,2 s depois do papel) cai nas pausas da locução
+for i in impressoes[1:]:
+    fim_corte = i["inicio"] + i["dur"] + 0.2
+    for f in falas:
+        # (o arquivo da voz termina com um pouco de silêncio: vale o fim da última palavra)
+        if not f["cliente"]:
+            assert fim_corte <= f["inicio"] or i["inicio"] >= f["palavras"][-1]["ate"], \
+                f"impressão {i['doc']} em cima da fala {f['id']}"
 
 # ---------------------------------------------------------------- efeitos sonoros
 toques = ([M["teaser_toque_pastel"]] + M["digitos"] + [M["toque_abrir"], M["toque_pastel"], M["toque_bebidas"],
@@ -138,8 +152,8 @@ efeitos += [{"tipo": "toque_celular", "t": M["toque_atualizar"]}, {"tipo": "toqu
             {"tipo": "atualizar", "t": M["toque_atualizar"] + 0.05}]
 efeitos += [{"tipo": "impressora", "t": i["inicio"], "dur": i["dur"]} for i in impressoes]
 efeitos += [{"tipo": "gaveta", "t": M["toque_confirmar"] + 0.10}, {"tipo": "gaveta", "t": M["toque_registrar"] + 0.12}]
-efeitos += [{"tipo": "papel", "t": M["destacar_fichas"]}, {"tipo": "papel", "t": M["teaser_revelar"] - 0.25},
-            {"tipo": "papel", "t": M["comprovante_close"] - 0.15}, {"tipo": "papel", "t": M["relatorio_close"] - 0.12}]
+efeitos += [{"tipo": "papel", "t": M["destacar_fichas"]}, {"tipo": "papel", "t": M["comprovante_close"] - 0.15},
+            {"tipo": "papel", "t": M["relatorio_close"] - 0.12}]
 efeitos += [{"tipo": "passagem", "t": t} for t in (M["celular"], M["final"])]
 
 # ---------------------------------------------------------------- legendas (até 2 linhas, ~40 letras por linha)
@@ -156,8 +170,10 @@ quebras = {
     "l4b": [["Em Sangria, a equipe informa o valor."]],
     "l4c": [["A retirada aparece no comprovante", "e no fechamento daquele caixa."]],
     "l5a": [["Com o BC Fichas Rede, você acompanha", "as vendas no celular,"], ["pelo Wi-Fi do roteador do evento."]],
-    "l5b": [["Toque em Atualizar e veja", "quanto cada caixa vendeu."]],
-    "l6": [["No fim da festa, você confere", "o dinheiro da gaveta"], ["e vê no relatório quanto vendeu", "em cada forma de pagamento."]],
+    "l5b": [["Toque em Atualizar."]],
+    "l5c": [["E veja quanto cada caixa vendeu."]],
+    "l6a": [["No fim da festa, você confere", "o dinheiro da gaveta."]],
+    "l6b": [["E vê no relatório quanto vendeu", "em cada forma de pagamento."]],
     "l7a": [["Quer a BC Fichas na sua festa?"]],
     "l7b": [["Mande a cidade e a data pelo WhatsApp."]],
 }

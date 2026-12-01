@@ -246,7 +246,10 @@ public class VideoDaApresentacaoTests
         }
     }
 
-    private static void Celular(int porta, string nome, string aba, int altura)
+    // tempoVirtual: quanto tempo o celular "fica aberto" antes da foto (o painel mostra "Atualizado há…" pelo relógio
+    // do celular). Logo depois do Atualizar aparece "agora"; o painel de antes foi aberto às 19:40 e o organizador
+    // só olha de novo depois da sangria (20:32), então diz "há 52 min".
+    private static void Celular(int porta, string nome, string aba, int altura, TimeSpan tempoVirtual)
     {
         var navegador = Environment.GetEnvironmentVariable("BCFICHAS_NAVEGADOR");
         if (string.IsNullOrEmpty(navegador) || !File.Exists(navegador)) return;
@@ -255,7 +258,7 @@ public class VideoDaApresentacaoTests
         var info = new ProcessStartInfo(navegador,
         [
             "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=2", $"--window-size=412,{altura}",
-            "--virtual-time-budget=6000", $"--screenshot={destino}", $"http://127.0.0.1:{porta}/?pin={Pin}#{aba}",
+            $"--virtual-time-budget={(long)tempoVirtual.TotalMilliseconds}", $"--screenshot={destino}", $"http://127.0.0.1:{porta}/?pin={Pin}#{aba}",
         ]) { RedirectStandardError = true, RedirectStandardOutput = true };
         // O navegador roda na hora de verdade (o painel só usa diferenças de hora que vêm das máquinas)
         foreach (var v in new[] { "LD_PRELOAD", "FAKETIME", "FAKETIME_TIMESTAMP_FILE", "FAKETIME_NO_CACHE" })
@@ -347,8 +350,9 @@ public class VideoDaApresentacaoTests
             Vender(outras[0].Sistema, 2, 46, 2, "18:02", "19:38");
             Vender(outras[1].Sistema, 3, 58, 3, "18:05", "19:39");
             await Task.Delay(300);
-            Celular(principal.Porta, "01-painel-antes", "painel", 915);
-            Celular(principal.Porta, "02-maquinas-antes", "maquinas", 915);
+            var aberto = TimeSpan.FromMinutes(52);
+            Celular(principal.Porta, "01-painel-antes", "painel", 915, aberto);
+            Celular(principal.Porta, "02-maquinas-antes", "maquinas", 915, aberto);
 
             // 3. A venda: um pastel e um refrigerante, pagos com uma nota de R$ 20
             Hora(t, "19:43:27");
@@ -427,10 +431,11 @@ public class VideoDaApresentacaoTests
             Vender(outras[0].Sistema, 2, 23, 22, "19:41", "20:31");
             Vender(outras[1].Sistema, 3, 27, 33, "19:42", "20:32");
             await Task.Delay(300);
-            Celular(principal.Porta, "03-painel-depois", "painel", 915);
-            Celular(principal.Porta, "04-painel-depois-inteiro", "painel", 2050);
-            Celular(principal.Porta, "05-maquinas-depois", "maquinas", 915);
-            Celular(principal.Porta, "06-produtos-depois", "produtos", 915);
+            var agora = TimeSpan.FromSeconds(2);
+            Celular(principal.Porta, "03-painel-depois", "painel", 915, agora);
+            Celular(principal.Porta, "04-painel-depois-inteiro", "painel", 2050, agora);
+            Celular(principal.Porta, "05-maquinas-depois", "maquinas", 915, agora);
+            Celular(principal.Porta, "06-produtos-depois", "produtos", 915, agora);
 
             // 6. Fechamento: confere a gaveta (R$ 55) e imprime o relatório
             Hora(t, "23:12:40");

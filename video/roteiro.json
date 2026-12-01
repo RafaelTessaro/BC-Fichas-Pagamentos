@@ -60,28 +60,38 @@
   },
   {
    "id": "l4c",
-   "pausa": 0.3,
+   "inicio": 42.05,
    "texto": "A retirada aparece no comprovante e no fechamento daquele caixa."
   },
   {
    "id": "l5a",
-   "inicio": 46.4,
+   "inicio": 46.85,
    "texto": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo Wi-Fi do roteador do evento.",
    "fala": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo uai-fai do roteador do evento."
   },
   {
    "id": "l5b",
    "pausa": 0.5,
-   "texto": "Toque em Atualizar e veja quanto cada caixa vendeu."
+   "texto": "Toque em Atualizar."
   },
   {
-   "id": "l6",
-   "inicio": 59.35,
-   "texto": "No fim da festa, você confere o dinheiro da gaveta e vê no relatório quanto vendeu em cada forma de pagamento."
+   "id": "l5c",
+   "pausa": 0.6,
+   "texto": "E veja quanto cada caixa vendeu."
+  },
+  {
+   "id": "l6a",
+   "inicio": 59.15,
+   "texto": "No fim da festa, você confere o dinheiro da gaveta."
+  },
+  {
+   "id": "l6b",
+   "inicio": 63.75,
+   "texto": "E vê no relatório quanto vendeu em cada forma de pagamento."
   },
   {
    "id": "l7a",
-   "inicio": 67.95,
+   "inicio": 68.6,
    "texto": "Quer a BC Fichas na sua festa?",
    "trocas": [
     [

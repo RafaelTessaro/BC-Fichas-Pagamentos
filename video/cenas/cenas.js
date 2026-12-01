@@ -4,6 +4,7 @@
 const L = window.LINHA, M = L.momentos, G = L.geometria;
 const AREA = 900;                    // a faixa de baixo (900-1080) é das legendas
 const K0 = 1.06;                     // escala da tela do caixa no plano aberto
+const TROCA = .1;                    // a tela responde 0,1 s depois do toque (e o anel do toque some aí)
 const parametros = new URLSearchParams(location.search);
 const MARCACOES = parametros.get("marcacoes") === "1";
 
@@ -112,7 +113,7 @@ const TELAS = ["01-abertura", "02-abertura-digito-1", "02-abertura-digito-2", "0
 
 // Qual tela o caixa mostra em cada momento da história
 function telaEm(t) {
-  const d = M.digitos, df = M.digitos_fechamento, r = .07;
+  const d = M.digitos, df = M.digitos_fechamento, r = TROCA;
   const passos = [
     [0, "04-venda-vazia"], [M.teaser_toque_pastel + r, "05-venda-pastel"],
     [M.cena2, "01-abertura"], [d[0] + r, "02-abertura-digito-1"], [d[1] + r, "02-abertura-digito-2"],
@@ -124,7 +125,7 @@ function telaEm(t) {
     [M.cena5, "14-venda-antes-da-sangria"], [M.toque_sangria + r, "15-sangria"], [M.toque_nota10 + r, "16-sangria-10"],
     [M.toque_registrar + r, "17-sangria-feita"], [M.cena7, "17b-venda-fim-da-festa"], [M.toque_fechar + r, "18-fechamento"],
     [df[0] + r, "18-fechamento-digito-1"], [df[1] + r, "18-fechamento-digito-2"], [df[2] + r, "18-fechamento-digito-3"],
-    [df[3] + r, "19-fechamento-contado"], [M.toque_fechar_imprimir + .1, "21-caixa-fechado"],
+    [df[3] + r, "19-fechamento-contado"], [M.toque_fechar_imprimir + r, "21-caixa-fechado"],
   ];
   let atual = passos[0][1];
   for (const [quando, nome] of passos) if (t >= quando) atual = nome;
@@ -171,20 +172,23 @@ class Marcas {
     this.molduras = Array.from({ length: 4 }, () => el("div", "destaque", pai));
   }
   limpar() { this.usados = 0; this.molduras_usadas = 0; }
-  toque(t, quando, [x, y], escala = 1) {
+  // troca: o toque muda a tela (abre outra, muda o layout). Aí o anel e o dedo somem quando a tela muda, para
+  // não parecer um toque em outro botão da tela nova.
+  toque(t, quando, [x, y], escala = 1, troca = false) {
     const dt = t - quando;
-    if (dt < -.16 || dt > .55) return;
+    if (dt < -.16 || dt >= (troca ? TROCA : .55)) return;
     const o = this.toques[this.usados++];
     if (!o) return;
     mostrar(o.e, true);
     o.e.style.left = x + "px"; o.e.style.top = y + "px";
+    const some = troca ? 1 - seg(dt, TROCA - .05, TROCA) : 1;
     const k = clamp(dt / .5);
     const r = (22 + 46 * sai(k)) * escala;
     Object.assign(o.anel.style, { left: -r + "px", top: -r + "px", width: 2 * r + "px", height: 2 * r + "px",
-      opacity: dt < 0 ? 0 : (1 - k) * .95 });
+      opacity: dt < 0 ? 0 : (1 - k) * .95 * some });
     const rd = 26 * escala * (dt < 0 ? .85 + .15 * seg(dt, -.16, 0) : 1);
     Object.assign(o.dedo.style, { left: -rd + "px", top: -rd + "px", width: 2 * rd + "px", height: 2 * rd + "px",
-      opacity: janela(dt, -.16, .22, .1, .14) });
+      opacity: janela(dt, -.16, .22, .1, .14) * some });
   }
   moldura(t, de, ate, [x, y, w, h], folga = 12) {
     const a = janela(t, de, ate, .25, .25);
@@ -348,18 +352,19 @@ cena(M.teaser_revelar, M.cena2, raiz => {
   const marca = el("div", "marca", raiz, { left: "120px", top: "300px" });
   img("../arte/icone.svg", marca);
   el("div", "nome", marca).textContent = "BC Fichas";
-  const sub = el("div", "sub", raiz, { left: "124px", top: "462px" });
+  const sub = el("div", "sub", raiz, { left: "124px", top: "456px", color: "#fff", fontSize: "62px", fontWeight: 600 });
   sub.innerHTML = `<span style="color:#3ddc77">·</span> Locação para eventos`;
   return { maq, marca, sub };
 }, (t, { maq, marca, sub }) => {
   maq.mostrar("04-venda-vazia");
-  const k = sai(seg(t, M.teaser_revelar, M.cena2 - .1));
-  maq.camera(lerp(760, 470, k), lerp(470, 520, k), lerp(1.75, 1.0, k));
-  maq.grupo.style.marginLeft = lerp(0, 330, inOut(seg(t, M.titulo - .2, M.titulo + .7))) + "px";
-  const a = sai(seg(t, M.titulo, M.titulo + .5));
+  // a máquina inteira já entra à direita e a câmera recua devagar; o título aparece à esquerda, no fundo preto
+  const k = sai(seg(t, M.teaser_revelar, M.cena2 - .05));
+  maq.camera(lerp(520, 470, k), lerp(470, 520, k), lerp(1.3, 1.0, k));
+  maq.grupo.style.marginLeft = "330px";
+  const a = sai(seg(t, M.titulo, M.titulo + .35));
   marca.style.opacity = a;
   marca.style.transform = `translateY(${(1 - a) * 26}px)`;
-  const b = sai(seg(t, M.titulo + .2, M.titulo + .7));
+  const b = sai(seg(t, M.titulo + .1, M.titulo + .45));
   sub.style.opacity = b;
   sub.style.transform = `translateY(${(1 - b) * 20}px)`;
 });
@@ -373,7 +378,7 @@ cena(M.cena2, M.digitos[0] - 2.25, raiz => new Maquina(raiz, "cima", ["01-abertu
 });
 
 // 2b. O troco inicial e o Abrir caixa
-cena(M.digitos[0] - 2.25, M.toque_abrir + .15, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
+cena(M.digitos[0] - 2.25, M.toque_abrir + TROCA, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
   (t, { tela, marcas }) => {
     tela.mostrar(telaEm(t));
     const [x, y, z] = trilho(t, [[M.digitos[0] - 2.25, 640, 400, 1.0], [M.digitos[0] - .4, 760, 360, 1.12],
@@ -382,14 +387,14 @@ cena(M.digitos[0] - 2.25, M.toque_abrir + .15, raiz => ({ tela: new Tela(raiz), 
     marcas.limpar();
     const teclas = ["5", "0", "0", "0"];
     M.digitos.forEach((d, i) => marcas.toque(t, d, centroNoPalco(tela, G.abertura[teclas[i]]), .9));
-    marcas.toque(t, M.toque_abrir, centroNoPalco(tela, G.abertura.abrir), 1.1);
+    marcas.toque(t, M.toque_abrir, centroNoPalco(tela, G.abertura.abrir), 1.1, true);
     marcas.terminar();
   });
 
 // 2c. O comprovante de abertura saindo e o cardápio carregado na tela
-cena(M.toque_abrir + .15, M.cena2_fim, raiz => new Maquina(raiz, "cima", ["03-venda-caixa-aberto"]), (t, maq) => {
+cena(M.toque_abrir + TROCA, M.cena2_fim, raiz => new Maquina(raiz, "cima", ["03-venda-caixa-aberto"]), (t, maq) => {
   maq.mostrar("03-venda-caixa-aberto");
-  const [x, y, z] = trilho(t, [[M.toque_abrir + .15, 560, 380, 1.32], [M.cena2_fim, 575, 372, 1.38]]);
+  const [x, y, z] = trilho(t, [[M.toque_abrir + TROCA, 560, 380, 1.32], [M.cena2_fim, 575, 372, 1.38]]);
   maq.camera(x, y, z);
   maq.imprimir(t, [L.impressoes[1]]);
 });
@@ -428,9 +433,9 @@ cena(M.cena2_fim, M.toque_pagamento - .02, raiz => {
     marcas.toque(t, M.toque_pastel, centroNoPalco(tela, G.venda.pastel), 1.2);
     marcas.toque(t, M.toque_bebidas, centroNoPalco(tela, G.venda.bebidas), 1.0);
     marcas.toque(t, M.toque_refri, centroNoPalco(tela, G.venda.refrigerante), 1.2);
-    marcas.toque(t, M.toque_pagamento, centroNoPalco(tela, G.venda.pagamento), 1.1);
+    marcas.toque(t, M.toque_pagamento, centroNoPalco(tela, G.venda.pagamento), 1.1, true);
     const tot = G.venda.total;
-    marcas.moldura(t, M.zoom_total + .5, M.toque_pagamento - .15, retangulo(tela, [912, tot[1] - 12, 1256 - 912, tot[3] + 24]));
+    marcas.moldura(t, M.zoom_total + .5, M.toque_pagamento - .15, retangulo(tela, [912, tot[1] - 8, 344, tot[3] + 8]), 4);
     marcas.terminar();
     const a = janela(t, M.zoom_total + .35, M.toque_pagamento - .1, .35, .2);
     mostrar(lupa.card, a > 0);
@@ -443,17 +448,17 @@ cena(M.cena2_fim, M.toque_pagamento - .02, raiz => {
   });
 
 // 4a. Pagamento em dinheiro: nota de vinte e o troco
-cena(M.toque_pagamento - .02, M.toque_confirmar + .12, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
+cena(M.toque_pagamento - .02, M.toque_confirmar + TROCA, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
   (t, { tela, marcas }) => {
     tela.mostrar(telaEm(t));
     const [x, y, z] = trilho(t, [[M.toque_pagamento, 640, 400, 1.0], [M.toque_pagamento + .45, 640, 400, 1.18],
       [M.toque_dinheiro + .25, 640, 400, 1.18], [M.toque_dinheiro + .85, 560, 440, 1.6]]);
     tela.camera(x, y, z);
     marcas.limpar();
-    marcas.toque(t, M.toque_pagamento, centroNoPalco(tela, G.venda.pagamento), 1.1);
-    marcas.toque(t, M.toque_dinheiro, centroNoPalco(tela, G.pagamento.dinheiro), 1.1);
+    marcas.toque(t, M.toque_pagamento, centroNoPalco(tela, G.venda.pagamento), 1.1, true);
+    marcas.toque(t, M.toque_dinheiro, centroNoPalco(tela, G.pagamento.dinheiro), 1.1, true);
     marcas.toque(t, M.toque_nota20, centroNoPalco(tela, G.pagamento["nota-20"]), 1.0);
-    marcas.toque(t, M.toque_confirmar, centroNoPalco(tela, G.pagamento.confirmar), 1.1);
+    marcas.toque(t, M.toque_confirmar, centroNoPalco(tela, G.pagamento.confirmar), 1.1, true);
     const tr = G.pagamento.troco, vt = G.pagamento["valor-troco"];
     marcas.moldura(t, M.destaque_troco, M.toque_confirmar - .1,
       retangulo(tela, [tr[0] - 16, Math.min(tr[1], vt[1]) - 14, vt[0] + vt[2] - tr[0] + 32, Math.max(tr[3], vt[3]) + 28]));
@@ -462,10 +467,10 @@ cena(M.toque_pagamento - .02, M.toque_confirmar + .12, raiz => ({ tela: new Tela
 
 // 4b. As duas fichas saindo, com a tela e a impressora no mesmo plano
 const docsFichas = [L.impressoes[2], L.impressoes[3]];
-cena(M.toque_confirmar + .12, M.fichas_close, raiz => new Maquina(raiz, "cima", ["11-pagamento-imprimindo", "12-pagamento-concluido"]),
+cena(M.toque_confirmar + TROCA, M.fichas_close, raiz => new Maquina(raiz, "cima", ["11-pagamento-imprimindo", "12-pagamento-concluido"]),
   (t, maq) => {
     maq.mostrar(telaEm(t) === "12-pagamento-concluido" ? "12-pagamento-concluido" : "11-pagamento-imprimindo");
-    const [x, y, z] = trilho(t, [[M.toque_confirmar + .12, 600, 330, 1.42], [M.fichas_close, 580, 320, 1.5]]);
+    const [x, y, z] = trilho(t, [[M.toque_confirmar + TROCA, 600, 330, 1.42], [M.fichas_close, 580, 320, 1.5]]);
     maq.camera(x, y, z);
     maq.imprimir(t, docsFichas);
   });
@@ -475,7 +480,9 @@ cena(M.fichas_close, M.cena5, raiz => {
   const mesa = el("div", "camada", raiz);
   const p1 = papelGrande(mesa, "02-ficha-pastel", 410);
   const p2 = papelGrande(mesa, "03-ficha-refrigerante", 410);
-  const brilho = el("div", "destaque", raiz);
+  // o destaque fica dentro da ficha (acompanha a ficha e o close); nome da festa em y 172-202 de 608
+  const brilho = el("div", "destaque", p1.e, { left: p1.w * 104 / 576 + "px", top: p1.h * 160 / 608 + "px",
+    width: p1.w * 368 / 576 + "px", height: p1.h * 56 / 608 + "px", borderRadius: "10px" });
   return { mesa, p1, p2, brilho };
 }, (t, { mesa, p1, p2, brilho }) => {
   // Antes de destacar: as duas fichas em fila (como saíram); depois, lado a lado; no fim, vão para o cliente
@@ -487,42 +494,61 @@ cena(M.fichas_close, M.cena5, raiz => {
   const y1 = lerp(450 - alturaFila / 2 + 20 - 60 * seg(t, M.fichas_close, M.destacar_fichas), 450 - p1.h / 2, kd);
   const x2 = lerp(960 - p2.w / 2, 990, kd) + ke * 1300;
   const y2 = lerp(y1 + p1.h + 2, 450 - p2.h / 2 + 30, kd);
-  p1.e.style.transform = `translate(${x1}px,${y1}px) rotate(${lerp(0, -2.2, kd) - ke * 8}deg) scale(${cam})`;
+  const r1 = lerp(0, -2.2, kd) - ke * 8;
+  p1.e.style.transform = `translate(${x1}px,${y1}px) rotate(${r1}deg) scale(${cam})`;
   p2.e.style.transform = `translate(${x2}px,${y2}px) rotate(${lerp(0, 2.4, kd) - ke * 6}deg) scale(${cam})`;
   mesa.style.opacity = seg(t, M.fichas_close, M.fichas_close + .2) * (1 - seg(t, M.entregar + .55, M.entregar + .95));
+  // close de 3x no topo da ficha do pastel em "com o nome da sua festa" (o nome chega a ~50 px de altura)
+  const kz = inOut(seg(t, M.zoom_festa, M.zoom_festa + .45)) * (1 - inOut(seg(t, M.zoom_festa_fim, M.zoom_festa_fim + .4)));
+  const th = r1 * Math.PI / 180, u = p1.w * .5, v = p1.h * 188 / 608;
+  const px = x1 + u * Math.cos(th) - v * Math.sin(th), py = y1 + u * Math.sin(th) + v * Math.cos(th);
+  const Z = 1 + 2 * kz;
+  // (um pouco à direita do centro: o rótulo das bobinas, no canto de cima, não cobre o logo da festa)
+  const alvoX = lerp(px, 1080, kz), alvoY = lerp(py, 330, kz);
+  mesa.style.transformOrigin = "0 0";
+  mesa.style.transform = `translate(${alvoX - px * Z}px,${alvoY - py * Z}px) scale(${Z})`;
   // destaque no nome da festa (na ficha do pastel)
   const a = janela(t, M.nome_festa, M.entregar - .05, .25, .2);
   mostrar(brilho, a > 0);
-  if (a > 0) {
-    const w = p1.w * .78, h = 62;
-    Object.assign(brilho.style, { left: x1 + p1.w * .11 + "px", top: y1 + p1.h * .175 + "px", width: w + "px",
-      height: h + "px", opacity: a, transform: `rotate(-2.2deg)`, transformOrigin: "0 0" });
-  }
+  brilho.style.opacity = a;
 });
 
 // 5a. Sangria: toque, valor, comprovante marcado, registrar
-cena(M.cena5, M.toque_registrar + .16, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
-  (t, { tela, marcas }) => {
+cena(M.cena5, M.sangria_fim, raiz => {
+  const tela = new Tela(raiz);
+  const veu = el("div", "camada", raiz, { background: "rgba(7,10,8,.5)" });
+  const marcas = new Marcas(raiz);
+  // o valor, o "Depois da sangria" e o "Imprimir comprovante: Sim", ampliados (para ler no celular)
+  const lupa = lupaDeTela(raiz, "16-sangria-10", [[24, 170, 556, 122], [24, 505, 556, 42]], 1.8);
+  return { tela, veu, marcas, lupa };
+}, (t, { tela, veu, marcas, lupa }) => {
     tela.mostrar(telaEm(t));
+    // com zoom 1,18 a tela fica centrada na largura; no fim ela sobe para o "Registrar sangria" ficar acima da legenda
     const [x, y, z] = trilho(t, [[M.cena5, 640, 400, 1.0], [M.toque_sangria + .3, 640, 400, 1.0],
-      [M.toque_sangria + 1.1, 820, 330, 1.18], [M.toque_registrar - .3, 820, 360, 1.18]]);
+      [M.toque_sangria + 1.1, 820, 360, 1.18], [M.toque_nota10 - .1, 820, 360, 1.18], [M.toque_nota10 + .7, 820, 440, 1.18]]);
     tela.camera(x, y, z);
     marcas.limpar();
-    marcas.toque(t, M.toque_sangria, centroNoPalco(tela, G.venda.sangria), 1.0);
-    marcas.toque(t, M.toque_nota10, centroNoPalco(tela, G.sangria["nota-10"]), 1.0);
-    marcas.toque(t, M.toque_registrar, centroNoPalco(tela, G.sangria.registrar), 1.1);
+    marcas.toque(t, M.toque_sangria, centroNoPalco(tela, G.venda.sangria), 1.0, true);
+    marcas.toque(t, M.toque_nota10, centroNoPalco(tela, G.sangria["nota-10"]), 1.0, true);
+    marcas.toque(t, M.toque_registrar, centroNoPalco(tela, G.sangria.registrar), 1.1, true);
+    // o cartão escuro inteiro ("Dinheiro que deve estar no caixa: R$ 65,00")
     const nc = G.sangria["no-caixa"];
-    marcas.moldura(t, M.toque_sangria + .9, M.toque_nota10 - .25, retangulo(tela, [nc[0] - 18, nc[1] - 40, 1268 - nc[0], nc[3] + 50]));
-    marcas.moldura(t, M.toque_nota10 + .2, M.toque_registrar - .05, retangulo(tela, G.sangria.depois), 10);
-    const im = G.sangria.imprimir;
-    marcas.moldura(t, M.toque_nota10 + .45, M.toque_registrar - .05, retangulo(tela, [im[0] - 6, im[1] - 8, 920 - im[0], im[3] + 16]), 8);
+    marcas.moldura(t, M.toque_sangria + .9, M.toque_nota10 - .25, retangulo(tela, [nc[0] - 20, nc[1] - 40, 370, 196]), 6);
     marcas.terminar();
+    const a = janela(t, M.lupa_sangria, M.toque_registrar - .15, .2, .15);
+    mostrar(lupa.card, a > 0);
+    mostrar(veu, a > 0);
+    veu.style.opacity = a * .9;
+    if (a > 0) {
+      const k = sai(seg(t, M.lupa_sangria, M.lupa_sangria + .4));
+      Object.assign(lupa.card.style, { left: 830 + (1 - k) * 40 + "px", top: 400 - lupa.h / 2 + "px", opacity: a });
+    }
   });
 
 // 5b. O comprovante da sangria saindo
-cena(M.toque_registrar + .16, M.comprovante_close, raiz => new Maquina(raiz, "cima", ["17-sangria-feita"]), (t, maq) => {
+cena(M.sangria_fim, M.comprovante_close, raiz => new Maquina(raiz, "cima", ["17-sangria-feita"]), (t, maq) => {
   maq.mostrar("17-sangria-feita");
-  const [x, y, z] = trilho(t, [[M.toque_registrar + .16, 520, 380, 1.45], [M.comprovante_close, 500, 370, 1.55]]);
+  const [x, y, z] = trilho(t, [[M.sangria_fim, 520, 380, 1.45], [M.comprovante_close, 500, 370, 1.55]]);
   maq.camera(x, y, z);
   maq.imprimir(t, [L.impressoes[4]]);
 });
@@ -545,7 +571,22 @@ cena(M.comprovante_close, M.celular + .25, raiz => {
 });
 
 // 6. O painel no celular (BC Fichas Rede, pelo Wi-Fi do evento)
-cena(M.celular, M.cena7, raiz => {
+// Celular à esquerda e a ampliação à direita; a etiqueta "BC Fichas Rede" fica em cima da ampliação, sem cobrir
+// o celular. As capturas têm 824 px de largura (412 px CSS do painel, 2x).
+const CEL = { x: 206, y: 16, k: 380 / 824 };
+const LUPA = { x: 690, y: 140, escala: 1.28 };
+const RECORTE = { painel: [12, 120, 800, 560], maquinas: [12, 386, 800, 560] };
+// O botão do painel enquanto busca ("Atualizando…", girando, com 75% de opacidade sobre a faixa verde-clara):
+// o mesmo desenho do botão de verdade, preso na mesma borda direita (cresce para a esquerda e cobre o "Atualizar")
+function botaoAtualizando(pai, k) {             // k = px na tela por px CSS do painel
+  const b = el("div", "abs", pai, { display: "none", alignItems: "center", gap: 6 * k + "px", borderRadius: "999px",
+    background: "rgb(72,185,113)", color: "rgb(246,254,249)", font: `800 ${15 * k}px Inter`, lineHeight: 20 * k + "px",
+    padding: `${9 * k}px ${16 * k}px ${9 * k}px ${12 * k}px`, whiteSpace: "nowrap", left: "auto" });
+  b.innerHTML = `<span class="gira" style="display:block;flex:none;width:${20 * k}px;height:${20 * k}px">${ICONE.girar}</span><span>Atualizando…</span>`;
+  b.querySelector("path").setAttribute("fill", "rgb(246,254,249)");
+  return b;
+}
+cena(M.celular, M.cena7 - .2, raiz => {
   const fundoMaq = new Maquina(raiz, "frente", ["13-venda-ultimo-troco"]);
   fundoMaq.raiz.style.filter = "blur(14px) brightness(.45) saturate(.8)";
   const luzes = el("div", "camada", raiz);
@@ -561,20 +602,16 @@ cena(M.celular, M.cena7, raiz => {
   const telas = {};
   for (const n of ["01-painel-antes", "03-painel-depois", "05-maquinas-depois"])
     telas[n] = img(`../material/celular/${n}.png`, visor, null, { opacity: 0 });
-  el("div", "ilha", cel);
-  const carregando = el("div", "abs", visor, { borderRadius: "999px", background: "#16a34a", display: "flex",
-    alignItems: "center", justifyContent: "center", gap: "6px", color: "#fff", font: "700 15.5px Inter",
-    left: (565 / 2) * (380 / 412) + "px", top: (142 / 2) * (380 / 412) + "px",
-    width: ((799 - 565) / 2) * (380 / 412) + "px", height: ((217 - 142) / 2) * (380 / 412) + "px" });
-  carregando.innerHTML = `<span class="gira" style="display:inline-block;width:18px;height:18px">${ICONE.girar}</span>Atualizando…`;
+  const kv = 380 / 412;                          // px do visor por px CSS do painel
+  const carregando = botaoAtualizando(visor, kv);
+  Object.assign(carregando.style, { right: (412 - 402) * kv + "px", top: 70.75 * kv + "px" });
   const lupa = el("div", "lupa", raiz);
   const lupaImgs = {};
   for (const n of ["01-painel-antes", "03-painel-depois", "05-maquinas-depois"])
-    lupaImgs[n] = img(`../material/celular/${n}.png`, lupa, null, { opacity: 0, width: "824px" });
-  const lupaCarregando = carregando.cloneNode(true);
-  lupa.appendChild(lupaCarregando);
+    lupaImgs[n] = img(`../material/celular/${n}.png`, lupa, null, { opacity: 0, width: "824px", transformOrigin: "0 0" });
+  const lupaCarregando = botaoAtualizando(lupa, 2 * LUPA.escala);
   const marcas = new Marcas(raiz);
-  const rot = rotulo(raiz, "wifi", "BC Fichas Rede · Wi-Fi do evento", 70, 42);
+  const rot = rotulo(raiz, "wifi", "BC Fichas Rede · Wi-Fi do evento", LUPA.x, 36);
   return { fundoMaq, bolas, cel, telas, carregando, lupa, lupaImgs, lupaCarregando, marcas, rot };
 }, (t, d) => {
   d.fundoMaq.mostrar("13-venda-ultimo-troco");
@@ -585,41 +622,38 @@ cena(M.celular, M.cena7, raiz => {
   }
   // o celular sobe de baixo (no lugar onde o comprovante desceu)
   const sobe = sai(seg(t, M.celular, M.celular + .75));
-  const cx = 290, cy = 16 + (1 - sobe) * 1000;
+  const cx = CEL.x, cy = CEL.y + (1 - sobe) * 1000;
   d.cel.style.transform = `translate(${cx}px,${cy}px) rotate(${(1 - sobe) * 6}deg)`;
-  const estado = t < M.atualizado ? "01-painel-antes" : t < M.toque_maquinas + .12 ? "03-painel-depois" : "05-maquinas-depois";
-  const troca = t < M.atualizado ? 1 : t < M.toque_maquinas + .12 ? seg(t, M.atualizado, M.atualizado + .2) : seg(t, M.toque_maquinas + .12, M.toque_maquinas + .32);
+  const estado = t < M.atualizado ? "01-painel-antes" : t < M.toque_maquinas + TROCA ? "03-painel-depois" : "05-maquinas-depois";
+  const troca = t < M.atualizado ? 1 : t < M.toque_maquinas + TROCA ? seg(t, M.atualizado, M.atualizado + .2) : seg(t, M.toque_maquinas + TROCA, M.toque_maquinas + TROCA + .2);
   for (const [n, i] of Object.entries(d.telas)) i.style.opacity = n === estado ? troca : (n === "01-painel-antes" && estado === "03-painel-depois") || (n === "03-painel-depois" && estado === "05-maquinas-depois") ? 1 - troca : 0;
   const girando = t >= M.toque_atualizar + .03 && t < M.atualizado;
   for (const c of [d.carregando, d.lupaCarregando]) {
-    mostrar(c, girando);
+    c.style.display = girando ? "flex" : "none";
     if (girando) c.querySelector(".gira").style.transform = `rotate(${(t - M.toque_atualizar) * 400}deg)`;
   }
   // a lupa: os números do celular em tamanho grande (gravação nativa da tela)
   const aLupa = sai(seg(t, M.celular + .5, M.celular + 1.1));
-  const escala = 1.4;
-  let recorte;   // [x, y, w, h] na captura de 824 px
-  if (estado === "05-maquinas-depois") recorte = [24, 396, 776, 540];
-  else recorte = [24, 120, 776, 560];
+  const escala = LUPA.escala;
+  const recorte = estado === "05-maquinas-depois" ? RECORTE.maquinas : RECORTE.painel;   // [x, y, w, h] na captura
   const W = recorte[2] * escala, H = recorte[3] * escala;
-  Object.assign(d.lupa.style, { left: 790 + (1 - aLupa) * 60 + "px", top: 450 - H / 2 + "px", width: W + "px", height: H + "px", opacity: aLupa });
+  const lx = LUPA.x + (1 - aLupa) * 60, ly = LUPA.y;
+  Object.assign(d.lupa.style, { left: lx + "px", top: ly + "px", width: W + "px", height: H + "px", opacity: aLupa });
   for (const [n, i] of Object.entries(d.lupaImgs)) {
     i.style.transform = `translate(${-recorte[0] * escala}px,${-recorte[1] * escala}px) scale(${escala})`;
-    i.style.transformOrigin = "0 0";
     i.style.opacity = d.telas[n].style.opacity;
   }
-  Object.assign(d.lupaCarregando.style, { left: (565 - recorte[0]) * escala + "px", top: (142 - recorte[1]) * escala + "px",
-    width: (799 - 565) * escala + "px", height: (217 - 142) * escala + "px", font: `700 ${26 * escala}px Inter`, gap: "10px" });
-  const giraLupa = d.lupaCarregando.querySelector(".gira");
-  giraLupa.style.width = giraLupa.style.height = 30 * escala + "px";
-  // toques no celular
-  const k = 380 / 824, ox = cx + 12, oy = cy + 12;
+  Object.assign(d.lupaCarregando.style, { right: W - (2 * 402 - recorte[0]) * escala + "px",
+    top: (2 * 70.75 - recorte[1]) * escala + "px" });
+  // toques: no celular e também no "Atualizar" da lupa (o gesto que explica o recurso)
+  const k = CEL.k, ox = cx + 12, oy = cy + 12;
   d.marcas.limpar();
   d.marcas.toque(t, M.toque_atualizar, [ox + 682 * k, oy + 180 * k], .9);
-  d.marcas.toque(t, M.toque_maquinas, [ox + 324 * k, oy + 1786 * k], .8);
+  d.marcas.toque(t, M.toque_atualizar, [lx + (682 - recorte[0]) * escala, ly + (180 - recorte[1]) * escala], 1.3);
+  d.marcas.toque(t, M.toque_maquinas, [ox + 324 * k, oy + 1786 * k], .8, true);
   // destaques na lupa: total do evento e a linha do Caixa 01
-  const lx = parseFloat(d.lupa.style.left), ly = parseFloat(d.lupa.style.top);
-  d.marcas.moldura(t, M.atualizado + .1, M.toque_maquinas - .1, [lx + (44 - recorte[0]) * escala, ly + (404 - recorte[1]) * escala, 736 * escala, 266 * escala], 6);
+  // (cartão do total na captura: x 28-796, y 387-657)
+  d.marcas.moldura(t, M.atualizado + .1, M.toque_maquinas - .1, [lx + (28 - recorte[0]) * escala, ly + (387 - recorte[1]) * escala, 768 * escala, 270 * escala], 6);
   d.marcas.moldura(t, M.destaque_caixa01, M.cena7 - .2, [lx + (44 - recorte[0]) * escala, ly + (796 - recorte[1]) * escala, 736 * escala, 128 * escala], 6);
   d.marcas.terminar();
   desenharRotulo(d.rot, t, M.rede, M.cena7 - .3);
@@ -628,34 +662,35 @@ cena(M.celular, M.cena7, raiz => {
 }, 0, .2);
 
 // 7a. Fechamento: valor contado, conferência e Fechar caixa e imprimir
-cena(M.cena7, M.impressao_fechamento - .1, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
+cena(M.cena7, M.toque_fechar_imprimir + TROCA, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
   (t, { tela, marcas }) => {
     tela.mostrar(telaEm(t));
     const [x, y, z] = trilho(t, [[M.cena7, 640, 400, 1.0], [M.toque_fechar + .3, 640, 400, 1.0],
       [M.digitos_fechamento[0] - .25, 960, 400, 1.22], [M.toque_fechar_imprimir - .4, 960, 430, 1.22]]);
     tela.camera(x, y, z);
     marcas.limpar();
-    marcas.toque(t, M.toque_fechar, centroNoPalco(tela, G.venda.fechar), 1.0);
+    marcas.toque(t, M.toque_fechar, centroNoPalco(tela, G.venda.fechar), 1.0, true);
     const teclas = ["5", "5", "0", "0"];
     M.digitos_fechamento.forEach((d, i) => marcas.toque(t, d, centroNoPalco(tela, G.fechamento[teclas[i]]), .9));
-    marcas.moldura(t, M.destaque_confere, M.toque_fechar_imprimir - .05, retangulo(tela, G.fechamento.confere), 12);
-    marcas.toque(t, M.toque_fechar_imprimir, centroNoPalco(tela, G.fechamento.fechar), 1.1);
+    marcas.moldura(t, M.destaque_confere, M.toque_fechar_imprimir - .05, retangulo(tela, G.fechamento.confere), 4);
+    marcas.toque(t, M.toque_fechar_imprimir, centroNoPalco(tela, G.fechamento.fechar), 1.1, true);
     marcas.terminar();
   });
 
 // 7b. O relatório saindo
-cena(M.impressao_fechamento - .1, M.relatorio_close, raiz => new Maquina(raiz, "cima", ["21-caixa-fechado"]), (t, maq) => {
+cena(M.toque_fechar_imprimir + TROCA, M.relatorio_close, raiz => new Maquina(raiz, "cima", ["21-caixa-fechado"]), (t, maq) => {
   maq.mostrar("21-caixa-fechado");
-  const [x, y, z] = trilho(t, [[M.impressao_fechamento - .1, 480, 330, 1.32], [M.relatorio_close, 470, 310, 1.38]]);
+  const [x, y, z] = trilho(t, [[M.toque_fechar_imprimir + TROCA, 480, 330, 1.32], [M.relatorio_close, 470, 310, 1.38]]);
   maq.camera(x, y, z);
   maq.imprimir(t, [L.impressoes[5]]);
 });
 
 // 7c. O relatório: totais por forma de pagamento
 cena(M.relatorio_close, M.final, raiz => ({ p: papelGrande(raiz, "05-relatorio-fechamento", 760) }), (t, { p }) => {
-  // pontos de foco no papel (em fração da altura): cabeçalho -> vendas por forma -> gaveta e diferença
-  const f = trilho(t, [[M.relatorio_close, .16, 0, 1.25], [M.relatorio_formas, .16, 0, 1.25],
-    [M.relatorio_formas + .7, .245, 0, 1.55], [M.final - 1.6, .25, 0, 1.55], [M.final - .6, .47, 0, 1.4]]);
+  // foco no papel (fração da altura de 946): vendas por forma de pagamento e total; depois o dinheiro da gaveta
+  // inteiro ("DINHEIRO NA GAVETA" até "DIFERENÇA", com a sangria), acima da faixa da legenda
+  const f = trilho(t, [[M.relatorio_close, .30, 0, 1.45], [M.relatorio_close + .6, .317, 0, 1.6],
+    [M.relatorio_gaveta, .317, 0, 1.6], [M.relatorio_gaveta + .55, .668, 0, 1.5]]);
   const fy = f[0], z = f[2];
   const x = 960 - p.w / 2 * z;
   const y = 450 - fy * p.h * z;
@@ -741,8 +776,8 @@ window.render = function (t) {
   if (MARCACOES) {
     const m = LISTA_MARCACOES.find(x => t >= x[0] && t < x[1]);
     marcacao.innerHTML = `PRÉVIA · trocar por filmagem: ${m[2]}<small>${m[3]}</small>`;
-    const s = Math.floor(t), c = Math.floor((t - s) * 30);
-    relogio.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:${String(c).padStart(2, "0")}`;
+    const s = Math.floor(t), d = Math.floor((t - s) * 10);
+    relogio.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")},${d}`;
   }
 };
 

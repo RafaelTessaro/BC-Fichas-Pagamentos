@@ -6,7 +6,8 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
+from scipy.ndimage import minimum_filter1d
+from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
 aqui = Path(__file__).resolve().parent
 linha = json.loads((aqui / "eventos.json").read_text(encoding="utf-8"))
@@ -61,6 +62,68 @@ def comprimir(x, limiar_db=-20, razao=3.0, ataque=0.005, soltura=0.12):
     return x * db(-reducao)[:, None]
 
 
+def lufs(x):
+    """Volume integrado (ITU-R BS.1770: filtro K e portas de -70 e -10 LU)."""
+    # filtro K: prateleira de agudos + passa-altas (coeficientes para 48 kHz)
+    b1, a1 = [1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]
+    b2, a2 = [1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]
+    y = lfilter(b2, a2, lfilter(b1, a1, x, axis=0), axis=0)
+    bloco, passo = int(0.4 * SR), int(0.1 * SR)
+    energias = np.array([np.mean(y[i:i + bloco] ** 2, axis=0).sum() for i in range(0, len(y) - bloco, passo)])
+    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
+    energias = energias[l > -70]
+    rel = -0.691 + 10 * np.log10(energias.mean()) - 10
+    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
+    return -0.691 + 10 * np.log10(energias[l > rel].mean())
+
+
+def pico_real(x):
+    """Pico entre as amostras (4x), amostra por amostra."""
+    acima = np.abs(resample_poly(x, 4, 1, axis=0)).max(axis=1)
+    p = acima[: 4 * len(x)].reshape(len(x), 4).max(axis=1)
+    return np.maximum(p, np.roll(p, 1))
+
+
+def pico_db(x):
+    return 20 * np.log10(pico_real(x).max())
+
+
+def limitar(x, teto_db, antecipa=0.005, soltura=0.08):
+    """Limitador com antecipação (feito sobre o arquivo inteiro): o ganho começa a baixar 5 ms antes do pico, em
+    rampa, e volta em ~80 ms. Nada de recorte: só o volume muda, devagar, e o pico entre as amostras fica no teto.
+    Devolve o sinal limitado e a maior redução (dB)."""
+    alvo = np.minimum(1.0, db(teto_db) / np.maximum(pico_real(x), 1e-9))
+    L = int(antecipa * SR)
+    h = minimum_filter1d(alvo, size=2 * L + 1, mode="nearest")
+    a = np.exp(-1 / (soltura * SR))
+    r = np.ones_like(h)
+    g = 1.0
+    # só percorre os trechos com redução (e a volta, até 8 vezes a soltura depois)
+    reduz = np.cumsum(h < 1)
+    K = int(soltura * SR * 8)
+    perto = reduz - np.concatenate([np.zeros(K, dtype=reduz.dtype), reduz[:-K]]) > 0
+    for i in np.flatnonzero(perto):
+        v = h[i]
+        g = v if v < g else v + (g - v) * a
+        r[i] = g
+    # rampa de ataque: média dos últimos 5 ms (no pico, o ganho já chegou ao mínimo)
+    c = np.concatenate([[0.0], np.cumsum(r)])
+    i = np.arange(len(r))
+    ini = np.maximum(i - L, 0)
+    ganho = (c[i + 1] - c[ini]) / (i + 1 - ini)
+    return x * ganho[:, None], -20 * np.log10(ganho.min())
+
+
+def girar_fase(x, frequencias=(120, 240, 480, 960)):
+    """Rotador de fase (filtros passa-tudo): não muda o timbre, mas deixa a onda da voz mais simétrica e baixa os
+    picos em ~2,5 dB, o que poupa o limitador."""
+    for f in frequencias:
+        w0 = 2 * np.pi * f / SR
+        alfa = np.sin(w0) / (2 * 0.7)
+        x = lfilter([1 - alfa, -2 * np.cos(w0), 1 + alfa], [1 + alfa, -2 * np.cos(w0), 1 - alfa], x, axis=0)
+    return x
+
+
 # ---------------------------------------------------------------- vozes
 locucao = np.zeros((N, 2))
 cliente = np.zeros((N, 2))
@@ -81,8 +144,13 @@ for f in linha["falas"]:
         voz = filtro(voz, "high", 85)
         # presença (2,5-5 kHz) para a fala ficar clara no celular
         voz = voz + 0.25 * filtro(voz, "band", [2500, 5000])
-        voz = comprimir(voz, -22, 2.5)
+        voz = comprimir(voz, -24, 3.0, ataque=0.004, soltura=0.09)
         colocar(locucao, f["inicio"], voz[:, 0])
+# A locução sai com os picos controlados antes da soma: pico real até 11,5 dB acima do volume dela (assim o
+# limitador final quase não trabalha e não mexe na voz)
+locucao = girar_fase(locucao)
+locucao, reducao = limitar(locucao, lufs(locucao) + 11.5)
+print(f"locução: limitador tirou até {reducao:.1f} dB")
 locucao *= db(-3) / max(1e-9, np.abs(locucao).max())
 cliente *= db(-9) / max(1e-9, np.abs(cliente).max())
 
@@ -213,48 +281,27 @@ ambiente = np.vstack([ambiente, np.zeros((N - len(ambiente), 2))])
 t = np.arange(N) / SR
 m = linha["momentos"]
 # Mais alto no começo (o balcão da festa), baixo no meio, sobe um pouco no celular (a equipe continua vendendo)
-nivel_amb = np.interp(t, [0, 0.3, 4.6, 5.6, m["celular"], m["celular"] + 0.8, m["cena7"] - 0.5, m["cena7"] + 0.5, DUR - 3, DUR],
+nivel_amb = np.interp(t, [0, 0.3, m["cena2"] - 0.75, m["cena2"] + 0.25, m["celular"], m["celular"] + 0.8, m["cena7"] - 0.5,
+                          m["cena7"] + 0.5, DUR - 3, DUR],
                       [-60, -16, -16, -27, -27, -21, -21, -28, -28, -60])
 ambiente *= db(nivel_amb)[:, None]
 ambiente *= db(-abaixa * 0.4)[:, None]
 
+# (a impressora fica audível, mas abaixo da voz: as impressões caem nas pausas da locução)
 mix = (locucao * db(0) + cliente * db(-1) + trilha * db(-9) + ambiente * db(-4) + efeitos * db(-2)
-       + impressoes * db(-1))
+       + impressoes * db(-2))
 
-# ---------------------------------------------------------------- volume final (-15 LUFS, pico -1,5 dB)
-
-
-def lufs(x):
-    """Volume integrado (ITU-R BS.1770: filtro K e portas de -70 e -10 LU)."""
-    # filtro K: prateleira de agudos + passa-altas
-    from scipy.signal import lfilter
-    b1, a1 = [1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]
-    b2, a2 = [1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]
-    if SR != 48000:
-        raise ValueError
-    y = lfilter(b2, a2, lfilter(b1, a1, x, axis=0), axis=0)
-    bloco, passo = int(0.4 * SR), int(0.1 * SR)
-    energias = np.array([np.mean(y[i:i + bloco] ** 2, axis=0).sum() for i in range(0, len(y) - bloco, passo)])
-    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
-    energias = energias[l > -70]
-    rel = -0.691 + 10 * np.log10(energias.mean()) - 10
-    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
-    return -0.691 + 10 * np.log10(energias[l > rel].mean())
-
-
+# ---------------------------------------------------------------- volume final (-15 LUFS, pico -3 dBTP)
+# Teto em -3 dBTP: a compressão AAC do MP4 cria picos entre as amostras; com folga de 2 dB o arquivo final fica
+# abaixo de -1 dBTP.
 alvo = -15.0
-mix *= db(alvo - lufs(mix))
-# limitador suave para os picos (verificado com 4x de sobreamostragem). Teto em -3 dBTP: a compressão AAC do
-# MP4 cria picos entre as amostras, e com -1,5 dB o arquivo final chegava a passar de 0 dB.
-TETO, JOELHO = db(-3.2), db(-7)
-for _ in range(6):
-    pico = np.abs(resample_poly(mix, 4, 1, axis=0)).max()
-    if pico <= db(-3.0):
-        break
-    acima = np.abs(mix) > JOELHO
-    mix = np.where(acima, np.sign(mix) * (JOELHO + (TETO - JOELHO) * np.tanh((np.abs(mix) - JOELHO) / (TETO - JOELHO))), mix)
+reducao = 0.0
+for _ in range(4):
     mix *= db(alvo - lufs(mix))
-print(f"volume {lufs(mix):.1f} LUFS, pico {20 * np.log10(np.abs(resample_poly(mix, 4, 1, axis=0)).max()):.1f} dBTP")
+    if pico_db(mix) <= -3.0 and abs(lufs(mix) - alvo) < 0.05:
+        break
+    mix, reducao = limitar(mix, -3.1)
+print(f"volume {lufs(mix):.1f} LUFS, pico {pico_db(mix):.1f} dBTP (limitador final tirou até {reducao:.1f} dB)")
 
 pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2")
 with wave.open(str(aqui / "mix.wav"), "wb") as w:

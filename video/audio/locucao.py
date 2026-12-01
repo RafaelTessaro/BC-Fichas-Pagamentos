@@ -1,7 +1,8 @@
 """Gera as falas do vídeo com voz sintética (Piper, offline: o texto não sai desta máquina).
 
-Uso: python locucao.py <pasta-dos-modelos> [voz-da-locucao] [voz-do-cliente]
-Grava audio/vozes/<id>.wav (mono) e audio/vozes/duracoes.json. Vozes usadas na prévia: pt_BR-cadu-medium
+Uso: python locucao.py <pasta-dos-modelos> [--so id1,id2] [voz-da-locucao] [voz-do-cliente]
+Grava audio/vozes/<id>.wav (mono) e audio/vozes/duracoes.json. Com --so, refaz só essas falas e mantém as outras
+(a voz tem um pouco de acaso: cada geração sai um pouco diferente). Vozes usadas na prévia: pt_BR-cadu-medium
 (locução) e pt_BR-faber-medium (cliente), de https://huggingface.co/rhasspy/piper-voices."""
 import json
 import sys
@@ -12,9 +13,15 @@ import numpy as np
 from piper import PiperVoice, SynthesisConfig
 
 aqui = Path(__file__).resolve().parent
-modelos = Path(sys.argv[1])
-voz_locucao = sys.argv[2] if len(sys.argv) > 2 else "pt_BR-cadu-medium"
-voz_cliente = sys.argv[3] if len(sys.argv) > 3 else "pt_BR-faber-medium"
+args = sys.argv[1:]
+so = None
+if "--so" in args:
+    i = args.index("--so")
+    so = set(args[i + 1].split(","))
+    del args[i:i + 2]
+modelos = Path(args[0])
+voz_locucao = args[1] if len(args) > 1 else "pt_BR-cadu-medium"
+voz_cliente = args[2] if len(args) > 2 else "pt_BR-faber-medium"
 saida = aqui / "vozes"
 saida.mkdir(parents=True, exist_ok=True)
 
@@ -28,8 +35,12 @@ def voz(nome):
     return vozes[nome]
 
 
+anteriores = json.loads((saida / "duracoes.json").read_text(encoding="utf-8")) if so else {}
 duracoes = {}
 for f in roteiro["falas"]:
+    if so is not None and f["id"] not in so:
+        duracoes[f["id"]] = anteriores[f["id"]]
+        continue
     v = voz(voz_cliente if f.get("voz") == "cliente" else voz_locucao)
     config = SynthesisConfig(length_scale=f.get("escala", 1.0), noise_scale=0.6, noise_w_scale=0.75,
                              normalize_audio=True)

@@ -45,38 +45,41 @@ Precisou recolher dinheiro da gaveta?
 Em Sangria, a equipe informa o valor.
 
 11
-00:00:41,389 --> 00:00:45,981
+00:00:42,050 --> 00:00:46,642
 A retirada aparece no comprovante
 e no fechamento daquele caixa.
 
 12
-00:00:46,400 --> 00:00:50,280
+00:00:46,850 --> 00:00:50,730
 Com o BC Fichas Rede, você acompanha
 as vendas no celular,
 
 13
-00:00:50,320 --> 00:00:52,710
+00:00:50,770 --> 00:00:53,160
 pelo Wi-Fi do roteador do evento.
 
 14
-00:00:52,960 --> 00:00:56,554
-Toque em Atualizar e veja
-quanto cada caixa vendeu.
+00:00:53,410 --> 00:00:55,158
+Toque em Atualizar.
 
 15
-00:00:59,350 --> 00:01:02,270
-No fim da festa, você confere
-o dinheiro da gaveta
+00:00:55,508 --> 00:00:58,347
+E veja quanto cada caixa vendeu.
 
 16
-00:01:02,310 --> 00:01:05,440
-e vê no relatório quanto vendeu
-em cada forma de pagamento.
+00:00:59,150 --> 00:01:02,755
+No fim da festa, você confere
+o dinheiro da gaveta.
 
 17
-00:01:07,950 --> 00:01:10,522
-Quer a BC Fichas na sua festa?
+00:01:03,750 --> 00:01:07,622
+E vê no relatório quanto vendeu
+em cada forma de pagamento.
 
 18
-00:01:10,622 --> 00:01:13,496
+00:01:08,600 --> 00:01:11,172
+Quer a BC Fichas na sua festa?
+
+19
+00:01:11,272 --> 00:01:14,146
 Mande a cidade e a data pelo WhatsApp.

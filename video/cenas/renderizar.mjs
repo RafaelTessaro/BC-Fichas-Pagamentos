@@ -40,7 +40,10 @@ await Promise.all(Array.from({ length: partes }, async (_, n) => {
   await pagina.goto(url);
   await pagina.evaluate(() => window.pronto);
   const { p, fim } = ffmpeg(["-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-pix_fmt", "yuv444p", join(pasta, `parte-${n}.mp4`)]);
+    // cores em BT.709 (o padrão do vídeo HD): sem isso o ffmpeg converte em BT.601 e o verde da marca muda de tom
+    "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "veryfast", "-crf", "10",
+    "-pix_fmt", "yuv444p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+    join(pasta, `parte-${n}.mp4`)]);
   for (let f = a; f < b; f++) {
     await pagina.evaluate(t => window.render(t), f / FPS);
     const png = await pagina.screenshot({ type: "png" });
@@ -62,6 +65,7 @@ writeFileSync(lista, Array.from({ length: partes }, (_, n) => `file '${join(past
 const temAudio = de === 0 && ate >= 75;
 const { fim } = ffmpeg(["-f", "concat", "-safe", "0", "-i", lista, ...(temAudio ? ["-i", audio] : []),
   "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", String(FPS),
+  "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
   "-movflags", "+faststart", ...(temAudio ? ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest"] : []),
   "-metadata", "title=BC Fichas - prévia 75 s", saida]);
 await fim;
