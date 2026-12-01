@@ -288,7 +288,9 @@ ambiente *= db(nivel_amb)[:, None]
 ambiente *= db(-abaixa * 0.4)[:, None]
 
 # (a impressora fica audível, mas abaixo da voz: as impressões caem nas pausas da locução)
-mix = (locucao * db(0) + cliente * db(-1) + trilha * db(-9) + ambiente * db(-4) + efeitos * db(-2)
+# A trilha fica ~12 LU abaixo da locução durante a fala e aparece nas pausas e cartelas; o pedido do cliente, ~5 LU
+# abaixo da locução (longe, do outro lado do balcão, mas audível logo no começo)
+mix = (locucao * db(0) + cliente * db(5) + trilha * db(-3) + ambiente * db(-4) + efeitos * db(-2)
        + impressoes * db(-2))
 
 # ---------------------------------------------------------------- volume final (-15 LUFS, pico -3 dBTP)

@@ -77,6 +77,8 @@ M["toque_dinheiro"] = 24.55
 M["toque_nota20"] = round(palavra("l3a", "vinte") + 0.05, 2)
 M["destaque_troco"] = round(palavra("l3b", "calcula") - 0.30, 2)
 M["toque_confirmar"] = round(F["l3b"]["fim"] + 0.06, 2)
+# o toque em "Confirmar e imprimir fichas" já é no plano da máquina: tela e impressora juntas até o papel sair
+M["maquina_confirmar"] = round(F["l3b"]["palavras"][-1]["ate"] + 0.04, 2)
 M["impressao_fichas"] = round(M["toque_confirmar"] + 0.25, 2)
 M["fichas_close"] = 31.25
 M["destacar_fichas"] = round(palavra("l3c", "ficha") + 0.05, 2)
@@ -84,8 +86,8 @@ M["nome_festa"] = round(palavra("l3c", "nome") - 0.10, 2)
 M["entregar"] = round(F["l3c"]["fim"] - 0.55, 2)
 M["zoom_festa"] = round(M["nome_festa"] - 0.20, 2)          # close no nome da festa na ficha
 M["zoom_festa_fim"] = round(M["entregar"] - 0.25, 2)
-M["sem_internet"] = 29.05
-M["bobinas"] = 32.35
+M["sem_internet"] = 28.90          # no canto de cima à direita, só no plano da máquina (a ficha sobe à esquerda)
+M["bobinas"] = round(M["destacar_fichas"] + 0.55, 2)   # com as fichas já lado a lado (o rótulo não cobre a ficha)
 # 5. Sangria (00:35-00:46)
 M["cena5"] = 35.40
 M["toque_sangria"] = 36.45
