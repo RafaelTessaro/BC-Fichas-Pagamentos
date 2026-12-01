@@ -1,0 +1,261 @@
+"""Mixagem da prévia: locução, voz do cliente, trilha, burburinho e os sons físicos (toques, impressora com a
+guilhotina, gaveta, papel), nos tempos de eventos.json. A trilha abaixa sozinha durante as falas e o som da
+impressora fica na frente. Grava audio/mix.wav (48 kHz, estéreo), com volume final em -15 LUFS."""
+import json
+import wave
+from pathlib import Path
+
+import numpy as np
+from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
+
+aqui = Path(__file__).resolve().parent
+linha = json.loads((aqui / "eventos.json").read_text(encoding="utf-8"))
+SR = 48000
+DUR = linha["duracao"]
+N = int(DUR * SR)
+rng = np.random.default_rng(3)
+
+
+def ler(arquivo):
+    with wave.open(str(arquivo), "rb") as w:
+        taxa, canais = w.getframerate(), w.getnchannels()
+        dados = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float64) / 32768
+    dados = dados.reshape(-1, canais)
+    if taxa != SR:
+        dados = resample_poly(dados, SR, taxa, axis=0)
+    if canais == 1:
+        dados = np.repeat(dados, 2, axis=1)
+    return dados
+
+
+def filtro(x, tipo, f, ordem=2):
+    return sosfilt(butter(ordem, f, tipo, fs=SR, output="sos"), x, axis=0)
+
+
+def db(v):
+    return 10 ** (v / 20)
+
+
+def colocar(pista, t, sinal, pan=0.0, ganho=1.0):
+    i = int(round(t * SR))
+    if i >= N or i + len(sinal) <= 0:
+        return
+    if sinal.ndim == 1:
+        sinal = np.stack([sinal * np.cos((pan + 1) * np.pi / 4), sinal * np.sin((pan + 1) * np.pi / 4)], axis=1)
+    sinal = sinal[: N - i] * ganho
+    pista[i:i + len(sinal)] += sinal
+
+
+def comprimir(x, limiar_db=-20, razao=3.0, ataque=0.005, soltura=0.12):
+    """Compressor simples (nível RMS por envelope)."""
+    nivel = np.abs(x).max(axis=1)
+    env = np.zeros_like(nivel)
+    a_at, a_so = np.exp(-1 / (ataque * SR)), np.exp(-1 / (soltura * SR))
+    e = 0.0
+    for i, v in enumerate(nivel):
+        coef = a_at if v > e else a_so
+        e = coef * e + (1 - coef) * v
+        env[i] = e
+    env_db = 20 * np.log10(np.maximum(env, 1e-6))
+    reducao = np.where(env_db > limiar_db, (env_db - limiar_db) * (1 - 1 / razao), 0.0)
+    return x * db(-reducao)[:, None]
+
+
+# ---------------------------------------------------------------- vozes
+locucao = np.zeros((N, 2))
+cliente = np.zeros((N, 2))
+for f in linha["falas"]:
+    voz = ler(aqui / "vozes" / f"{f['id']}.wav")
+    if f["cliente"]:
+        # Do outro lado do balcão: mais longe, com a sala, um pouco à esquerda
+        voz = filtro(voz, "band", [260, 4200])
+        tt = np.arange(int(0.6 * SR)) / SR
+        ir = rng.standard_normal((len(tt), 2)) * np.exp(-tt / 0.09)[:, None]
+        ir = filtro(ir, "low", 4000)
+        ir /= np.sqrt((ir ** 2).sum(axis=0, keepdims=True))
+        sala = np.stack([fftconvolve(voz[:, c], ir[:, c]) for c in range(2)], axis=1)
+        voz = np.vstack([voz, np.zeros((len(sala) - len(voz), 2))]) * 0.75 + sala * 0.45
+        mono = voz.mean(axis=1)
+        colocar(cliente, f["inicio"], mono, pan=-0.25)
+    else:
+        voz = filtro(voz, "high", 85)
+        # presença (2,5-5 kHz) para a fala ficar clara no celular
+        voz = voz + 0.25 * filtro(voz, "band", [2500, 5000])
+        voz = comprimir(voz, -22, 2.5)
+        colocar(locucao, f["inicio"], voz[:, 0])
+locucao *= db(-3) / max(1e-9, np.abs(locucao).max())
+cliente *= db(-9) / max(1e-9, np.abs(cliente).max())
+
+# ---------------------------------------------------------------- sons físicos
+
+
+def toque(agudo=False):
+    t = np.arange(int(0.05 * SR)) / SR
+    clique = filtro(rng.standard_normal(len(t)), "band", [2500, 7000] if agudo else [1800, 5500]) * np.exp(-t / 0.0018)
+    corpo = np.sin(2 * np.pi * (260 if agudo else 170) * t) * np.exp(-t / 0.012)
+    return 0.5 * clique + 0.35 * corpo
+
+
+def impressora(dur):
+    t = np.arange(int((dur + 0.32) * SR)) / SR
+    ativo = (t < dur).astype(float)
+    ativo = np.convolve(ativo, np.ones(int(0.012 * SR)) / int(0.012 * SR), mode="same")
+    # motor de passo: zumbido agudo com as linhas da impressão (sobe e desce conforme o que imprime)
+    f0 = 1150 * (1 + 0.02 * np.sin(2 * np.pi * 7 * t))
+    fase = 2 * np.pi * np.cumsum(f0) / SR
+    serra = 2 * ((fase / (2 * np.pi)) % 1) - 1
+    linhas = 0.6 + 0.4 * (np.sin(2 * np.pi * 96 * t) > 0)
+    densidade = np.repeat(rng.uniform(0.55, 1.0, int(len(t) / (0.05 * SR)) + 2), int(0.05 * SR))[: len(t)]
+    densidade = np.convolve(densidade, np.ones(240) / 240, mode="same")
+    motor = filtro(serra, "band", [700, 5200]) * linhas * densidade * 0.55
+    atrito = filtro(rng.standard_normal(len(t)), "band", [2200, 9000]) * 0.18 * densidade
+    som = (motor + atrito) * ativo
+    # guilhotina no fim: um zumbido curto do motor e dois estalos
+    tc = t - dur
+    corte = np.where((tc >= 0) & (tc < 0.08), np.sin(2 * np.pi * 310 * tc) * 0.35, 0.0)
+    for atraso, f, amp in [(0.075, 2400, 0.9), (0.075, 760, 0.6), (0.16, 1900, 0.55)]:
+        ta = tc - atraso
+        corte += np.where(ta >= 0, np.sin(2 * np.pi * f * ta) * np.exp(-np.maximum(ta, 0) / 0.012) * amp, 0.0)
+    estalo = filtro(rng.standard_normal(len(t)), "band", [1500, 8000])
+    corte += np.where((tc >= 0.075) & (tc < 0.1), estalo * 0.6, 0.0)
+    return som * 0.8 + corte
+
+
+def gaveta():
+    t = np.arange(int(0.6 * SR)) / SR
+    trava = np.sin(2 * np.pi * 1150 * t) * np.exp(-t / 0.008) * 0.7 + np.sin(2 * np.pi * 320 * t) * np.exp(-t / 0.02) * 0.5
+    trilho = filtro(rng.standard_normal(len(t)), "band", [900, 3800]) * np.clip((t - 0.03) / 0.03, 0, 1) * \
+        np.exp(-np.maximum(t - 0.06, 0) / 0.12) * 0.35 * (0.7 + 0.3 * np.sin(2 * np.pi * 38 * t))
+    tb = t - 0.30
+    batida = np.where(tb >= 0, np.sin(2 * np.pi * 110 * tb) * np.exp(-np.maximum(tb, 0) / 0.07) * 0.9, 0.0)
+    batida += np.where(tb >= 0, filtro(rng.standard_normal(len(t)), "band", [2000, 6000]) * np.exp(-np.maximum(tb, 0) / 0.01) * 0.4, 0.0)
+    return trava + trilho + batida
+
+
+def papel():
+    t = np.arange(int(0.22 * SR)) / SR
+    graos = (rng.random(len(t)) < 0.06).astype(float) * rng.uniform(0.3, 1.0, len(t))
+    rasgo = filtro(graos + 0.15 * rng.standard_normal(len(t)), "band", [1500, 9000])
+    return rasgo * np.sin(np.pi * np.clip(t / 0.22, 0, 1)) ** 0.6 * 0.9
+
+
+def passagem():
+    t = np.arange(int(0.7 * SR)) / SR
+    env = np.sin(np.pi * t / 0.7) ** 2
+    ruido = rng.standard_normal(len(t))
+    baixo = filtro(ruido, "band", [300, 1400]) * (1 - t / 0.7)
+    alto = filtro(ruido, "band", [1400, 5000]) * (t / 0.7)
+    return (baixo + alto) * env * 0.22
+
+
+def atualizar():
+    t = np.arange(int(0.35 * SR)) / SR
+    a = np.sin(2 * np.pi * 880 * t) * np.exp(-t / 0.05) * (t < 0.12)
+    tb = t - 0.09
+    b = np.where(tb >= 0, np.sin(2 * np.pi * 1320 * tb) * np.exp(-np.maximum(tb, 0) / 0.08), 0.0)
+    return (a + b) * 0.18
+
+
+efeitos = np.zeros((N, 2))
+impressoes = np.zeros((N, 2))
+for e in linha["efeitos"]:
+    tipo = e["tipo"]
+    if tipo == "toque":
+        colocar(efeitos, e["t"] - 0.01, toque(), pan=0.15, ganho=db(-12))
+    elif tipo == "toque_celular":
+        colocar(efeitos, e["t"] - 0.01, toque(True), pan=-0.1, ganho=db(-14))
+    elif tipo == "atualizar":
+        colocar(efeitos, e["t"], atualizar(), ganho=db(-6))
+    elif tipo == "impressora":
+        colocar(impressoes, e["t"], impressora(e["dur"]), pan=-0.3, ganho=db(-3))
+    elif tipo == "gaveta":
+        colocar(efeitos, e["t"], gaveta(), pan=0.05, ganho=db(-6))
+    elif tipo == "papel":
+        colocar(efeitos, e["t"], papel(), pan=-0.1, ganho=db(-8))
+    elif tipo == "passagem":
+        colocar(efeitos, e["t"] - 0.35, passagem(), ganho=db(-10))
+
+# ---------------------------------------------------------------- trilha e burburinho
+
+
+def envelope(sinal, ataque, soltura):
+    nivel = np.abs(sinal).max(axis=1)
+    janela = int(0.02 * SR)
+    nivel = np.sqrt(np.convolve(nivel ** 2, np.ones(janela) / janela, mode="same"))
+    saida = np.zeros_like(nivel)
+    a_at, a_so = np.exp(-1 / (ataque * SR)), np.exp(-1 / (soltura * SR))
+    e = 0.0
+    for i, v in enumerate(nivel):
+        coef = a_at if v > e else a_so
+        e = coef * e + (1 - coef) * v
+        saida[i] = e
+    return saida
+
+
+trilha = ler(aqui / "trilha.wav")[:N]
+trilha = np.vstack([trilha, np.zeros((N - len(trilha), 2))])
+fala = locucao + cliente
+env_fala = envelope(fala, 0.04, 0.45)
+env_imp = envelope(impressoes, 0.03, 0.30)
+# Abaixa a trilha 9 dB com fala e 5 dB com a impressora
+abaixa = np.clip(env_fala / (0.05 + env_fala), 0, 1) * 9 + np.clip(env_imp / (0.03 + env_imp), 0, 1) * 5
+trilha *= db(-abaixa)[:, None]
+
+if not (aqui / "ambiente.wav").exists():
+    # o burburinho fica guardado em FLAC (menor); refaz o WAV com o ffmpeg
+    import subprocess
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(aqui / "ambiente.flac"),
+                    str(aqui / "ambiente.wav")], check=True)
+ambiente = ler(aqui / "ambiente.wav")[:N]
+ambiente = np.vstack([ambiente, np.zeros((N - len(ambiente), 2))])
+t = np.arange(N) / SR
+m = linha["momentos"]
+# Mais alto no começo (o balcão da festa), baixo no meio, sobe um pouco no celular (a equipe continua vendendo)
+nivel_amb = np.interp(t, [0, 0.3, 4.6, 5.6, m["celular"], m["celular"] + 0.8, m["cena7"] - 0.5, m["cena7"] + 0.5, DUR - 3, DUR],
+                      [-60, -16, -16, -27, -27, -21, -21, -28, -28, -60])
+ambiente *= db(nivel_amb)[:, None]
+ambiente *= db(-abaixa * 0.4)[:, None]
+
+mix = (locucao * db(0) + cliente * db(-1) + trilha * db(-9) + ambiente * db(-4) + efeitos * db(-2)
+       + impressoes * db(-1))
+
+# ---------------------------------------------------------------- volume final (-15 LUFS, pico -1,5 dB)
+
+
+def lufs(x):
+    """Volume integrado (ITU-R BS.1770: filtro K e portas de -70 e -10 LU)."""
+    # filtro K: prateleira de agudos + passa-altas
+    from scipy.signal import lfilter
+    b1, a1 = [1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]
+    b2, a2 = [1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]
+    if SR != 48000:
+        raise ValueError
+    y = lfilter(b2, a2, lfilter(b1, a1, x, axis=0), axis=0)
+    bloco, passo = int(0.4 * SR), int(0.1 * SR)
+    energias = np.array([np.mean(y[i:i + bloco] ** 2, axis=0).sum() for i in range(0, len(y) - bloco, passo)])
+    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
+    energias = energias[l > -70]
+    rel = -0.691 + 10 * np.log10(energias.mean()) - 10
+    l = -0.691 + 10 * np.log10(np.maximum(energias, 1e-12))
+    return -0.691 + 10 * np.log10(energias[l > rel].mean())
+
+
+alvo = -15.0
+mix *= db(alvo - lufs(mix))
+# limitador suave para os picos (verificado com 4x de sobreamostragem)
+for _ in range(4):
+    pico = np.abs(resample_poly(mix, 4, 1, axis=0)).max()
+    if pico <= db(-1.5):
+        break
+    excesso = np.abs(mix) > db(-4)
+    mix = np.where(excesso, np.sign(mix) * (db(-4) + (db(-1.6) - db(-4)) * np.tanh((np.abs(mix) - db(-4)) / (db(-1.6) - db(-4)))), mix)
+    mix *= db(alvo - lufs(mix))
+print(f"volume {lufs(mix):.1f} LUFS, pico {20 * np.log10(np.abs(resample_poly(mix, 4, 1, axis=0)).max()):.1f} dBTP")
+
+pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2")
+with wave.open(str(aqui / "mix.wav"), "wb") as w:
+    w.setnchannels(2)
+    w.setsampwidth(2)
+    w.setframerate(SR)
+    w.writeframes(pcm.tobytes())
+print("mix.wav pronto")

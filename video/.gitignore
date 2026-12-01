@@ -1,0 +1,6 @@
+# Refeitos pelos scripts (python audio/trilha.py, audio/mixar.py; ambiente.wav vem do ambiente.flac)
+audio/trilha.wav
+audio/mix.wav
+audio/ambiente.wav
+# (os MP4 entram no Git depois da revisão final)
+saida/*.mp4

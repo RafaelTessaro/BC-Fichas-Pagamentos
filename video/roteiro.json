@@ -1,0 +1,100 @@
+{
+ "_sobre": "Falas do vídeo de 75 s. 'texto' vai para a legenda; 'fala' (quando existe) é o que a voz sintética lê; 'trocas' corrige fonemas da voz (ex.: o g de Sangria). 'inicio' em segundos; sem 'inicio', entra depois da fala anterior com 'pausa'.",
+ "falas": [
+  {
+   "id": "cliente",
+   "voz": "cliente",
+   "inicio": 0.3,
+   "texto": "Um pastel e um refrigerante, por favor."
+  },
+  {
+   "id": "l1a",
+   "inicio": 5.4,
+   "texto": "A BC Fichas já chega com o cardápio da sua festa."
+  },
+  {
+   "id": "l1b",
+   "pausa": 0.45,
+   "texto": "Pra começar, a equipe informa o troco inicial e abre o caixa."
+  },
+  {
+   "id": "l2a",
+   "inicio": 14.3,
+   "texto": "Um toque no pastel, outro no refrigerante."
+  },
+  {
+   "id": "l2b",
+   "pausa": 0.55,
+   "texto": "As fotos ajudam a encontrar os produtos, e o total já aparece ali do lado."
+  },
+  {
+   "id": "l3a",
+   "inicio": 24.25,
+   "texto": "Pagou com uma nota de vinte?"
+  },
+  {
+   "id": "l3b",
+   "pausa": 0.4,
+   "texto": "A tela calcula o troco."
+  },
+  {
+   "id": "l3c",
+   "inicio": 31.3,
+   "texto": "Sai uma ficha por item, com o nome da sua festa."
+  },
+  {
+   "id": "l4a",
+   "inicio": 35.75,
+   "texto": "Precisou recolher dinheiro da gaveta?"
+  },
+  {
+   "id": "l4b",
+   "pausa": 0.3,
+   "texto": "Em Sangria, a equipe informa o valor.",
+   "trocas": [
+    [
+     "ŋɡɾ",
+     "ɡɾ"
+    ]
+   ]
+  },
+  {
+   "id": "l4c",
+   "pausa": 0.3,
+   "texto": "A retirada aparece no comprovante e no fechamento daquele caixa."
+  },
+  {
+   "id": "l5a",
+   "inicio": 46.4,
+   "texto": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo Wi-Fi do roteador do evento.",
+   "fala": "Com o BC Fichas Rede, você acompanha as vendas no celular, pelo uai-fai do roteador do evento."
+  },
+  {
+   "id": "l5b",
+   "pausa": 0.5,
+   "texto": "Toque em Atualizar e veja quanto cada caixa vendeu."
+  },
+  {
+   "id": "l6",
+   "inicio": 59.35,
+   "texto": "No fim da festa, você confere o dinheiro da gaveta e vê no relatório quanto vendeu em cada forma de pagamento."
+  },
+  {
+   "id": "l7a",
+   "inicio": 67.95,
+   "texto": "Quer a BC Fichas na sua festa?",
+   "trocas": [
+    [
+     "kˈɛɾ a",
+     "kˈɛ a"
+    ]
+   ]
+  },
+  {
+   "id": "l7b",
+   "pausa": 0.35,
+   "texto": "Mande a cidade e a data pelo WhatsApp.",
+   "fala": "Mande a cidade e a data pelo uátsap."
+  }
+ ]
+}

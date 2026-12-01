@@ -1,0 +1,200 @@
+"""Linha do tempo do vídeo (75 s, 30 fps): falas, toques, impressões, efeitos e legendas.
+
+Os tempos das falas vêm das durações da voz sintética (audio/vozes/duracoes.json) e do tempo de cada palavra
+(audio/vozes/palavras.json); os toques na tela caem nas palavras certas ("pastel", "refrigerante", "Atualizar").
+Grava cenas/linha.js (para as cenas), audio/eventos.json (para a mixagem) e saida/legendas.srt."""
+import json
+from pathlib import Path
+
+aqui = Path(__file__).resolve().parent
+roteiro = json.loads((aqui / "roteiro.json").read_text(encoding="utf-8"))["falas"]
+duracoes = json.loads((aqui / "audio" / "vozes" / "duracoes.json").read_text(encoding="utf-8"))
+palavras = json.loads((aqui / "audio" / "vozes" / "palavras.json").read_text(encoding="utf-8"))
+geometria = json.loads((aqui / "material" / "geometria.json").read_text(encoding="utf-8"))
+
+DURACAO = 75.0
+BPM = 110
+COMPASSO = 4 * 60 / BPM
+# Primeiro tempo forte da trilha: escolhido para o baixo entrar no toque em "Abrir caixa" (12,45 s) e o pulso
+# voltar no toque em "Sangria" (36,45 s); a cadência final resolve em 71,36 s, no começo dos 4 s parados.
+GRADE = 12.45 - 5 * COMPASSO
+
+# ---------------------------------------------------------------- falas
+falas = []
+fim_anterior = 0.0
+for f in roteiro:
+    inicio = f["inicio"] if "inicio" in f else fim_anterior + f.get("pausa", 0.4)
+    fim = inicio + duracoes[f["id"]]
+    falas.append({
+        "id": f["id"], "inicio": round(inicio, 3), "fim": round(fim, 3), "texto": f["texto"],
+        "cliente": f.get("voz") == "cliente",
+        "palavras": [{"p": w["p"], "de": round(inicio + w["de"], 3), "ate": round(inicio + w["ate"], 3)}
+                     for w in palavras[f["id"]]],
+    })
+    fim_anterior = fim
+F = {f["id"]: f for f in falas}
+
+
+def palavra(fala, texto, ocorrencia=1):
+    """Início (s) da palavra na fala."""
+    vistas = 0
+    for w in F[fala]["palavras"]:
+        if w["p"].strip(".,?!").lower().startswith(texto.lower()):
+            vistas += 1
+            if vistas == ocorrencia:
+                return w["de"]
+    raise KeyError(f"{texto} não está em {fala}")
+
+
+for a, b in zip(falas, falas[1:]):
+    assert b["inicio"] >= a["fim"] + 0.1, f"falas encostadas: {a['id']} e {b['id']}"
+assert falas[-1]["fim"] <= DURACAO - 1.0
+
+# ---------------------------------------------------------------- momentos (toques, impressões, cenas)
+M = {}
+# 1. Abertura do filme (00:00-00:05): o pedido falado, a ficha de pastel e a máquina inteira
+M["teaser_toque_pastel"] = round(palavra("cliente", "pastel") - 0.02, 2)
+M["teaser_impressao"] = 2.55
+M["teaser_revelar"] = 3.55
+M["titulo"] = 3.85
+# 2. Início do turno (00:05-00:14)
+M["cena2"] = 5.0
+M["treinamento"] = 6.1
+inicial = palavra("l1b", "troco")
+M["digitos"] = [round(inicial - 0.48 + 0.30 * i, 2) for i in range(4)]
+M["toque_abrir"] = 12.45
+M["impressao_abertura"] = 12.62
+M["cena2_fim"] = 14.30
+# 3. O pedido (00:14-00:24)
+M["toque_pastel"] = round(palavra("l2a", "pastel") - 0.05, 2)
+M["toque_bebidas"] = round(palavra("l2a", "outro") - 0.07, 2)
+M["toque_refri"] = round(palavra("l2a", "refrigerante") + 0.03, 2)
+M["zoom_fotos"] = round(palavra("l2b", "fotos") - 0.25, 2)
+M["zoom_total"] = round(palavra("l2b", "total") - 0.30, 2)
+# 4. Pagamento, fichas e entrega (00:24-00:35)
+M["toque_pagamento"] = 23.90
+M["toque_dinheiro"] = 24.55
+M["toque_nota20"] = round(palavra("l3a", "vinte") + 0.05, 2)
+M["destaque_troco"] = round(palavra("l3b", "calcula") - 0.30, 2)
+M["toque_confirmar"] = round(F["l3b"]["fim"] + 0.06, 2)
+M["impressao_fichas"] = round(M["toque_confirmar"] + 0.25, 2)
+M["fichas_close"] = 31.25
+M["destacar_fichas"] = round(palavra("l3c", "ficha") + 0.05, 2)
+M["nome_festa"] = round(palavra("l3c", "nome") - 0.10, 2)
+M["entregar"] = round(F["l3c"]["fim"] - 0.55, 2)
+M["sem_internet"] = 29.05
+M["bobinas"] = 32.35
+# 5. Sangria (00:35-00:46)
+M["cena5"] = 35.40
+M["toque_sangria"] = 36.45
+M["toque_nota10"] = round(palavra("l4b", "valor") - 0.38, 2)
+M["toque_registrar"] = round(F["l4b"]["fim"] + 0.30, 2)
+M["impressao_sangria"] = round(M["toque_registrar"] + 0.22, 2)
+M["comprovante_close"] = round(palavra("l4c", "comprovante") - 0.12, 2)
+M["guardar_comprovante"] = 45.45
+# 6. Painel no celular (00:46-00:59)
+M["celular"] = 45.85
+M["rede"] = 46.60
+M["wifi"] = round(palavra("l5a", "Wi") - 0.05, 2)
+M["toque_atualizar"] = round(palavra("l5b", "Atualizar") + 0.02, 2)
+M["atualizado"] = round(M["toque_atualizar"] + 0.62, 2)
+M["toque_maquinas"] = round(palavra("l5b", "caixa") - 0.15, 2)
+M["destaque_caixa01"] = round(M["toque_maquinas"] + 0.45, 2)
+# 7. Fechamento (00:59-01:08)
+M["cena7"] = 59.0
+M["toque_fechar"] = 59.30
+M["digitos_fechamento"] = [round(palavra("l6", "festa") + 0.25 + 0.30 * i, 2) for i in range(4)]
+M["destaque_confere"] = round(M["digitos_fechamento"][-1] + 0.15, 2)
+M["toque_fechar_imprimir"] = round(palavra("l6", "dinheiro") + 0.62, 2)
+# (a confirmação "Fechar o caixa?" fica fora da montagem: do toque já corta para o relatório saindo)
+M["impressao_fechamento"] = round(M["toque_fechar_imprimir"] + 0.20, 2)
+M["relatorio_close"] = round(M["impressao_fechamento"] + 1.15, 2)
+M["relatorio_formas"] = round(max(M["relatorio_close"] + 0.35, palavra("l6", "forma") - 0.20), 2)
+# 8. Cartela final (01:08-01:15)
+M["final"] = 67.45
+M["orcamento"] = 68.30
+M["whatsapp"] = round(GRADE + 31 * COMPASSO, 2)
+M["parado"] = 71.0
+M["acorde_final"] = round(GRADE + 32 * COMPASSO, 2)
+
+# ---------------------------------------------------------------- impressões (o som e o papel saindo)
+# Cada documento: começa, sai em 'dur' segundos e a guilhotina corta no fim
+impressoes = [
+    {"doc": "02-ficha-pastel", "inicio": M["teaser_impressao"], "dur": 0.85},
+    {"doc": "01-comprovante-abertura", "inicio": M["impressao_abertura"], "dur": 0.62},
+    {"doc": "02-ficha-pastel", "inicio": M["impressao_fichas"] + 0.18, "dur": 0.88},
+    {"doc": "03-ficha-refrigerante", "inicio": M["impressao_fichas"] + 1.16, "dur": 0.80},
+    {"doc": "04-comprovante-sangria", "inicio": M["impressao_sangria"], "dur": 0.58},
+    {"doc": "05-relatorio-fechamento", "inicio": M["impressao_fechamento"], "dur": 1.05},
+]
+
+# ---------------------------------------------------------------- efeitos sonoros
+toques = ([M["teaser_toque_pastel"]] + M["digitos"] + [M["toque_abrir"], M["toque_pastel"], M["toque_bebidas"],
+          M["toque_refri"], M["toque_pagamento"], M["toque_dinheiro"], M["toque_nota20"], M["toque_confirmar"],
+          M["toque_sangria"], M["toque_nota10"], M["toque_registrar"], M["toque_fechar"]] + M["digitos_fechamento"]
+          + [M["toque_fechar_imprimir"]])
+efeitos = [{"tipo": "toque", "t": t} for t in toques]
+efeitos += [{"tipo": "toque_celular", "t": M["toque_atualizar"]}, {"tipo": "toque_celular", "t": M["toque_maquinas"]},
+            {"tipo": "atualizar", "t": M["toque_atualizar"] + 0.05}]
+efeitos += [{"tipo": "impressora", "t": i["inicio"], "dur": i["dur"]} for i in impressoes]
+efeitos += [{"tipo": "gaveta", "t": M["toque_confirmar"] + 0.10}, {"tipo": "gaveta", "t": M["toque_registrar"] + 0.12}]
+efeitos += [{"tipo": "papel", "t": M["destacar_fichas"]}, {"tipo": "papel", "t": M["teaser_revelar"] - 0.25},
+            {"tipo": "papel", "t": M["comprovante_close"] - 0.15}, {"tipo": "papel", "t": M["relatorio_close"] - 0.12}]
+efeitos += [{"tipo": "passagem", "t": t} for t in (M["celular"], M["final"])]
+
+# ---------------------------------------------------------------- legendas (até 2 linhas, ~40 letras por linha)
+quebras = {
+    "cliente": [["— Um pastel e um refrigerante,", "por favor."]],
+    "l1a": [["A BC Fichas já chega", "com o cardápio da sua festa."]],
+    "l1b": [["Pra começar, a equipe informa", "o troco inicial e abre o caixa."]],
+    "l2a": [["Um toque no pastel,", "outro no refrigerante."]],
+    "l2b": [["As fotos ajudam a encontrar os produtos,", "e o total já aparece ali do lado."]],
+    "l3a": [["Pagou com uma nota de vinte?"]],
+    "l3b": [["A tela calcula o troco."]],
+    "l3c": [["Sai uma ficha por item,", "com o nome da sua festa."]],
+    "l4a": [["Precisou recolher dinheiro da gaveta?"]],
+    "l4b": [["Em Sangria, a equipe informa o valor."]],
+    "l4c": [["A retirada aparece no comprovante", "e no fechamento daquele caixa."]],
+    "l5a": [["Com o BC Fichas Rede, você acompanha", "as vendas no celular,"], ["pelo Wi-Fi do roteador do evento."]],
+    "l5b": [["Toque em Atualizar e veja", "quanto cada caixa vendeu."]],
+    "l6": [["No fim da festa, você confere", "o dinheiro da gaveta"], ["e vê no relatório quanto vendeu", "em cada forma de pagamento."]],
+    "l7a": [["Quer a BC Fichas na sua festa?"]],
+    "l7b": [["Mande a cidade e a data pelo WhatsApp."]],
+}
+legendas = []
+for f in falas:
+    blocos = quebras[f["id"]]
+    ws = f["palavras"]
+    # Divide as palavras da fala entre os blocos pela quantidade de palavras de cada bloco
+    contagem = [len(" ".join(b).replace("—", "").split()) for b in blocos]
+    pos = 0
+    for i, bloco in enumerate(blocos):
+        de = f["inicio"] if i == 0 else ws[min(pos, len(ws) - 1)]["de"]
+        pos += contagem[i]
+        ate = f["fim"] if i == len(blocos) - 1 else ws[min(pos, len(ws) - 1)]["de"]
+        assert all(len(linha) <= 42 for linha in bloco), bloco
+        legendas.append({"de": round(de, 3), "ate": round(ate + (0.25 if i == len(blocos) - 1 else 0), 3),
+                         "linhas": bloco, "cliente": f["cliente"]})
+for a, b in zip(legendas, legendas[1:]):
+    if a["ate"] > b["de"] - 0.04:
+        a["ate"] = round(b["de"] - 0.04, 3)
+
+
+def srt_tempo(s):
+    ms = int(round(s * 1000))
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+srt = "\n".join(f"{i}\n{srt_tempo(l['de'])} --> {srt_tempo(l['ate'])}\n" + "\n".join(l["linhas"]) + "\n"
+                for i, l in enumerate(legendas, 1))
+(aqui / "saida").mkdir(exist_ok=True)
+(aqui / "saida" / "BC-Fichas-previa-75s.srt").write_text(srt, encoding="utf-8")
+
+dados = {"duracao": DURACAO, "fps": 30, "bpm": BPM, "grade": round(GRADE, 4), "compasso": round(COMPASSO, 5),
+         "falas": falas, "momentos": M, "impressoes": impressoes, "efeitos": sorted(efeitos, key=lambda e: e["t"]),
+         "legendas": legendas, "geometria": geometria}
+(aqui / "cenas" / "linha.js").write_text("window.LINHA = " + json.dumps(dados, ensure_ascii=False) + ";\n", encoding="utf-8")
+(aqui / "audio" / "eventos.json").write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+for k, v in M.items():
+    print(f"{k:24s} {v}")
+print(len(legendas), "legendas")

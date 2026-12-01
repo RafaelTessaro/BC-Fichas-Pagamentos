@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>BC Fichas · prévia 75 s</title>
+<style>
+  :root {
+    --preto: #070a08; --preto-2: #0e1410; --preto-3: #161f19; --fio: #27322b;
+    --verde: #22c55e; --verde-vivo: #3ddc77; --verde-fundo: #127a38;
+    --claro: #edf2ee; --claro-2: #a3afa7; --papel: #f6f6f1;
+  }
+  html, body { margin: 0; padding: 0; background: #000; }
+  body { width: 1920px; height: 1080px; overflow: hidden; font-family: "Inter", sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  #palco { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden;
+           background: radial-gradient(ellipse 70% 60% at 50% 42%, #0f1712 0%, var(--preto) 70%); }
+  .camada { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  .abs { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  img { display: block; }
+
+  /* Tela do caixa (as capturas do programa) */
+  .tela { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform-origin: 0 0;
+          border-radius: 14px; overflow: hidden; background: #f1f3f6;
+          box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06); }
+  .tela img { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; }
+
+  /* Toque e destaque */
+  .toque { position: absolute; width: 0; height: 0; }
+  .toque .anel { position: absolute; border-radius: 50%; border: 5px solid var(--verde-vivo);
+                 box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 0 24px rgba(61,220,119,.55); }
+  .toque .dedo { position: absolute; border-radius: 50%; background: rgba(255,255,255,.55);
+                 box-shadow: 0 0 0 2px rgba(0,0,0,.18); }
+  .destaque { position: absolute; border-radius: 16px; border: 5px solid var(--verde-vivo);
+              box-shadow: 0 0 0 3px rgba(0,0,0,.25), 0 0 34px rgba(61,220,119,.45); }
+
+  /* Máquina (fotos do site com a tela da história por cima) */
+  .foto { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .foto img.base { -webkit-mask-image: radial-gradient(ellipse 72% 78% at 50% 48%, #000 62%, transparent 100%); }
+  .vidro { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform-origin: 0 0; overflow: hidden; }
+  .vidro img { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; filter: saturate(.92) brightness(.96); }
+  .vidro::after { content: ""; position: absolute; inset: 0;
+                  background: linear-gradient(115deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.04) 38%, rgba(255,255,255,0) 52%),
+                              radial-gradient(ellipse 85% 80% at 50% 50%, transparent 70%, rgba(0,0,0,.25) 100%); }
+
+  /* Papel (fichas e comprovantes) */
+  .papel { position: absolute; background: var(--papel); transform-origin: 0 0;
+           box-shadow: 0 2px 0 rgba(0,0,0,.06), 0 18px 40px rgba(0,0,0,.45); }
+  .papel img { display: block; mix-blend-mode: multiply; width: 100%; filter: contrast(.92); }
+  .fita { position: absolute; overflow: hidden; }
+
+  /* Celular */
+  .celular { position: absolute; width: 404px; height: 868px; border-radius: 58px; background: #0b0f0c;
+             box-shadow: 0 0 0 2px #2a332d, 0 40px 90px rgba(0,0,0,.6); transform-origin: 0 0; }
+  .celular .visor { position: absolute; left: 12px; top: 12px; width: 380px; height: 844px; border-radius: 47px;
+                    overflow: hidden; background: #fff; }
+  .celular .visor img { position: absolute; left: 0; top: 0; width: 380px; }
+  .celular .ilha { position: absolute; left: 152px; top: 22px; width: 100px; height: 28px; border-radius: 14px;
+                   background: #050705; }
+  .lupa { position: absolute; border-radius: 28px; overflow: hidden; background: #fff;
+          box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 70px rgba(0,0,0,.55); }
+  .lupa img { position: absolute; left: 0; top: 0; }
+
+  /* Textos */
+  .rotulo { position: absolute; display: flex; align-items: center; gap: 18px; padding: 18px 30px 18px 22px;
+            border-radius: 999px; background: rgba(14,20,16,.88); border: 1px solid var(--fio);
+            color: var(--claro); font-weight: 650; font-size: 40px; letter-spacing: -.015em; white-space: nowrap;
+            box-shadow: 0 14px 40px rgba(0,0,0,.45); transform-origin: 0 50%; }
+  .rotulo svg { width: 46px; height: 46px; flex: none; }
+  .legenda { position: absolute; left: 0; width: 1920px; top: 905px; text-align: center; color: #fff;
+             font-weight: 600; font-size: 56px; line-height: 70px; letter-spacing: -.01em;
+             text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  .legenda.cliente { font-style: italic; color: #e9efe9; }
+  .faixa { position: absolute; left: 0; top: 860px; width: 1920px; height: 220px;
+           background: linear-gradient(180deg, rgba(7,10,8,0) 0%, rgba(7,10,8,.92) 28%, var(--preto) 45%); }
+  .marca { position: absolute; display: flex; align-items: center; gap: 30px; transform-origin: 0 50%; }
+  .marca img { width: 120px; height: 120px; }
+  .marca .nome { font-family: "Inter Display", "Inter", sans-serif; font-weight: 800; font-size: 118px; color: #fff;
+                 letter-spacing: -.035em; line-height: 1; }
+  .sub { position: absolute; font-family: "Inter Display", "Inter", sans-serif; color: var(--claro-2);
+         font-weight: 500; font-size: 50px; letter-spacing: -.01em; white-space: nowrap; }
+  .titulo { position: absolute; font-family: "Inter Display", "Inter", sans-serif; color: #fff; font-weight: 750;
+            font-size: 86px; letter-spacing: -.03em; white-space: nowrap; line-height: 1.05; }
+  .zap { position: absolute; display: flex; align-items: center; gap: 26px; white-space: nowrap; }
+  .zap .bola { width: 112px; height: 112px; border-radius: 50%; background: var(--verde); display: grid; place-items: center; }
+  .zap .bola svg { width: 70px; height: 70px; color: #fff; }
+  .zap .numero { font-family: "Inter Display", "Inter", sans-serif; font-weight: 800; font-size: 112px;
+                 color: var(--verde-vivo); letter-spacing: -.03em; line-height: 1; }
+  .bokeh { position: absolute; border-radius: 50%; filter: blur(18px); mix-blend-mode: screen; }
+
+  /* Marcações para a equipe de filmagem */
+  .marcacao { position: absolute; left: 28px; top: 24px; padding: 10px 18px; border-radius: 10px;
+              background: rgba(180, 20, 30, .88); color: #fff; font: 600 24px "Inter", sans-serif; }
+  .marcacao small { display: block; font-weight: 500; font-size: 19px; opacity: .9; }
+  .relogio { position: absolute; right: 28px; top: 24px; padding: 8px 14px; border-radius: 8px;
+             background: rgba(0,0,0,.65); color: #fff; font: 600 24px "Inter", monospace; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="palco"></div>
+<script src="linha.js"></script>
+<script src="cenas.js"></script>
+</body>
+</html>
