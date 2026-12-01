@@ -447,7 +447,7 @@
       <div class="cartao destaque">
         <div class="rotulo">${b.devolvido > 0 ? "VENDA LÍQUIDA" : "TOTAL VENDIDO"}</div>
         <div class="total">${reais(b.liquido)}</div>
-        <div class="linha">${numero(b.pedidos)} vendas · ${numero(b.fichas)} fichas</div>
+        <div class="linha">${numero(b.pedidos)} ${b.pedidos === 1 ? "venda" : "vendas"} · ${numero(b.fichas)} ${b.fichas === 1 ? "ficha" : "fichas"}</div>
         ${devol}
         ${parcial}
       </div>
@@ -493,7 +493,7 @@
         <span class="estado"></span>
         <span class="nome">${caixa(m.estado.caixa)}${m.estaMaquina ? " (esta)" : ""}<small>${sub}</small>
           ${comDetalhe ? `<div class="barrinha"><div style="width:${Math.max(0, b.liquido) * 100 / total}%"></div></div>` : ""}</span>
-        <span class="num">${reais(b.liquido)}<small>${numero(b.pedidos)} vendas</small></span>
+        <span class="num">${reais(b.liquido)}<small>${numero(b.pedidos)} ${b.pedidos === 1 ? "venda" : "vendas"}</small></span>
       </div>
       ${aberta ? detalheMaquina(m, b) : ""}`;
   }
