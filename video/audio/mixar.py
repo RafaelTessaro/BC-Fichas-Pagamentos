@@ -113,12 +113,14 @@ def impressora(dur):
     # guilhotina no fim: um zumbido curto do motor e dois estalos
     tc = t - dur
     corte = np.where((tc >= 0) & (tc < 0.08), np.sin(2 * np.pi * 310 * tc) * 0.35, 0.0)
-    for atraso, f, amp in [(0.075, 2400, 0.9), (0.075, 760, 0.6), (0.16, 1900, 0.55)]:
-        ta = tc - atraso
-        corte += np.where(ta >= 0, np.sin(2 * np.pi * f * ta) * np.exp(-np.maximum(ta, 0) / 0.012) * amp, 0.0)
-    estalo = filtro(rng.standard_normal(len(t)), "band", [1500, 8000])
-    corte += np.where((tc >= 0.075) & (tc < 0.1), estalo * 0.6, 0.0)
-    return som * 0.8 + corte
+    # (os estalos têm 2 ms de subida: estalo seco demais faz a compressão AAC passar do teto)
+    for atraso, f, amp in [(0.075, 2400, 0.55), (0.075, 760, 0.45), (0.16, 1900, 0.38)]:
+        ta = np.maximum(tc - atraso, 0)
+        corte += np.where(tc >= atraso, np.sin(2 * np.pi * f * ta) * (1 - np.exp(-ta / 0.002)) * np.exp(-ta / 0.014) * amp, 0.0)
+    estalo = filtro(rng.standard_normal(len(t)), "band", [1500, 7000])
+    te = np.maximum(tc - 0.075, 0)
+    corte += np.where((tc >= 0.075) & (tc < 0.105), estalo * 0.4 * (1 - np.exp(-te / 0.002)), 0.0)
+    return som * 0.8 + filtro(corte, "low", 9000)
 
 
 def gaveta():
@@ -242,13 +244,15 @@ def lufs(x):
 
 alvo = -15.0
 mix *= db(alvo - lufs(mix))
-# limitador suave para os picos (verificado com 4x de sobreamostragem)
-for _ in range(4):
+# limitador suave para os picos (verificado com 4x de sobreamostragem). Teto em -3 dBTP: a compressão AAC do
+# MP4 cria picos entre as amostras, e com -1,5 dB o arquivo final chegava a passar de 0 dB.
+TETO, JOELHO = db(-3.2), db(-7)
+for _ in range(6):
     pico = np.abs(resample_poly(mix, 4, 1, axis=0)).max()
-    if pico <= db(-1.5):
+    if pico <= db(-3.0):
         break
-    excesso = np.abs(mix) > db(-4)
-    mix = np.where(excesso, np.sign(mix) * (db(-4) + (db(-1.6) - db(-4)) * np.tanh((np.abs(mix) - db(-4)) / (db(-1.6) - db(-4)))), mix)
+    acima = np.abs(mix) > JOELHO
+    mix = np.where(acima, np.sign(mix) * (JOELHO + (TETO - JOELHO) * np.tanh((np.abs(mix) - JOELHO) / (TETO - JOELHO))), mix)
     mix *= db(alvo - lufs(mix))
 print(f"volume {lufs(mix):.1f} LUFS, pico {20 * np.log10(np.abs(resample_poly(mix, 4, 1, axis=0)).max()):.1f} dBTP")
 
