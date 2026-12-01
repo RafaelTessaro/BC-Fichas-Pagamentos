@@ -399,21 +399,23 @@ cena(M.toque_abrir + TROCA, M.cena2_fim, raiz => new Maquina(raiz, "cima", ["03-
   maq.imprimir(t, [L.impressoes[1]]);
 });
 
-// Lupa da tela do caixa: recortes da própria captura, ampliados (para ler no celular)
+// Lupa da tela do caixa: recortes da própria captura, ampliados (para ler no celular). Cada recorte pode ter a
+// sua escala ([x, y, w, h, escala]); a largura do cartão é a do primeiro recorte.
 function lupaDeTela(pai, nome, recortes, escala) {
   const card = el("div", "lupa", pai);
   let y = 0;
-  const partes = recortes.map(([rx, ry, rw, rh]) => {
-    const janelaRecorte = el("div", "abs", card, { left: "0px", top: y + "px", width: rw * escala + "px", height: rh * escala + "px",
+  const partes = recortes.map(([rx, ry, rw, rh, e = escala]) => {
+    const janelaRecorte = el("div", "abs", card, { left: "0px", top: y + "px", width: rw * e + "px", height: rh * e + "px",
       overflow: "hidden", borderTop: y ? "2px solid #e6e9ee" : "none" });
-    img(`../material/telas/${nome}.png`, janelaRecorte, null, { position: "absolute", width: 1280 * escala + "px",
-      height: 800 * escala + "px", left: -rx * escala + "px", top: -ry * escala + "px" });
-    y += rh * escala;
+    img(`../material/telas/${nome}.png`, janelaRecorte, null, { position: "absolute", width: 1280 * e + "px",
+      height: 800 * e + "px", left: -rx * e + "px", top: -ry * e + "px" });
+    y += rh * e;
     return janelaRecorte;
   });
-  card.style.width = recortes[0][2] * escala + "px";
+  const [, , rw0, , e0 = escala] = recortes[0];
+  card.style.width = rw0 * e0 + "px";
   card.style.height = y + "px";
-  return { card, w: recortes[0][2] * escala, h: y };
+  return { card, w: rw0 * e0, h: y };
 }
 
 // 3. O pedido: pastel e refrigerante
@@ -518,8 +520,8 @@ cena(M.cena5, M.sangria_fim, raiz => {
   const tela = new Tela(raiz);
   const veu = el("div", "camada", raiz, { background: "rgba(7,10,8,.5)" });
   const marcas = new Marcas(raiz);
-  // o valor, o "Depois da sangria" e o "Imprimir comprovante: Sim", ampliados (para ler no celular)
-  const lupa = lupaDeTela(raiz, "16-sangria-10", [[24, 170, 556, 122], [24, 505, 556, 42]], 1.8);
+  // o valor e o "Depois da sangria: R$ 55,00" bem grandes; embaixo, "Imprimir comprovante: Sim" (mesma largura)
+  const lupa = lupaDeTela(raiz, "16-sangria-10", [[196, 192, 384, 98, 2.6], [24, 505, 556, 42, 2.6 * 384 / 556]]);
   return { tela, veu, marcas, lupa };
 }, (t, { tela, veu, marcas, lupa }) => {
     tela.mostrar(telaEm(t));
@@ -541,7 +543,8 @@ cena(M.cena5, M.sangria_fim, raiz => {
     veu.style.opacity = a * .9;
     if (a > 0) {
       const k = sai(seg(t, M.lupa_sangria, M.lupa_sangria + .4));
-      Object.assign(lupa.card.style, { left: 830 + (1 - k) * 40 + "px", top: 400 - lupa.h / 2 + "px", opacity: a });
+      // (encostada à direita: o texto original "Depois da sangria" continua inteiro ao lado)
+      Object.assign(lupa.card.style, { left: 1920 - 36 - lupa.w + (1 - k) * 40 + "px", top: 400 - lupa.h / 2 + "px", opacity: a });
     }
   });
 
