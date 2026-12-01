@@ -297,13 +297,21 @@ mix = (locucao * db(0) + cliente * db(5) + trilha * db(-3) + ambiente * db(-4) +
 # Teto em -3 dBTP: a compressão AAC do MP4 cria picos entre as amostras; com folga de 2 dB o arquivo final fica
 # abaixo de -1 dBTP.
 alvo = -15.0
-reducao = 0.0
+bruto, ganho_fixo = mix.copy(), 1.0
 for _ in range(4):
-    mix *= db(alvo - lufs(mix))
+    g = db(alvo - lufs(mix))
+    mix *= g
+    ganho_fixo *= g
     if pico_db(mix) <= -3.0 and abs(lufs(mix) - alvo) < 0.05:
         break
-    mix, reducao = limitar(mix, -3.1)
-print(f"volume {lufs(mix):.1f} LUFS, pico {pico_db(mix):.1f} dBTP (limitador final tirou até {reducao:.1f} dB)")
+    mix, _ = limitar(mix, -3.1)
+# o quanto o limitador tirou, somando as passadas (o mesmo ganho nos dois canais: basta comparar com a soma original)
+forte = np.abs(bruto).max(axis=1) > 1e-3
+razao = np.abs(mix[forte]).max(axis=1) / (np.abs(bruto[forte]).max(axis=1) * ganho_fixo)
+reducao = -20 * np.log10(max(razao.min(), 1e-9))
+acima_1db = np.count_nonzero(razao < db(-1)) / SR
+print(f"volume {lufs(mix):.1f} LUFS, pico {pico_db(mix):.1f} dBTP (limitador final tirou até {reducao:.1f} dB; "
+      f"mais de 1 dB em {acima_1db:.2f} s do filme)")
 
 pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2")
 with wave.open(str(aqui / "mix.wav"), "wb") as w:
