@@ -6,8 +6,9 @@ máquina do site, trilha original e legendas. A máquina não aparece imprimindo
 daquela etapa (ficha, comprovante ou relatório). As cenas de operação, do papel e da entrega devem ser trocadas
 por filmagens reais (lista de captação no documento do Claude).
 
-O filme está **sem locução e sem o som da impressão**, a pedido do dono: o som é a trilha e um clique discreto em
-cada toque na tela, e as legendas contam a história. A cartela final mostra o WhatsApp e o site
+O filme está **sem locução e sem o som da impressão**, a pedido do dono: o som é a trilha, um clique discreto em
+cada toque na tela, um bipe curto no toque em **Atualizar** do celular e um sopro leve nas duas passagens de cena
+(para o celular e para a cartela final); as legendas contam a história. A cartela final mostra o WhatsApp e o site
 **bcfichas.balancass.com**. O que entra no som fica em `roteiro.json`, no campo `som` (`locucao`, `burburinho`,
 `impressora`, `gaveta`, `papel`): com tudo em `false`, a voz sintética e os sons da impressão ficam fora da
 mixagem. As falas gravadas em `audio/vozes` continuam no projeto porque dão o tempo das legendas e dos toques;
@@ -40,11 +41,16 @@ Precisa de .NET 10, libfaketime, Chromium/Playwright, ffmpeg e Python 3 com `pip
    `python audio/pergunta.py --mostrar l3a` e acerte os tempos.
 3. `python linha.py` — linha do tempo (`cenas/linha.js`, `audio/eventos.json`) e legendas (`saida/*.srt`).
 4. `python audio/trilha.py` e `python audio/mixar.py` — trilha e mixagem (-15 LUFS, pico até -3 dBTP, com
-   limitador que antecipa os picos em vez de recortar a onda). A mixagem segue o campo `som` do `roteiro.json`;
+   limitador que antecipa os picos em vez de recortar a onda). A mixagem segue o campo `som` do `roteiro.json`,
+   que o passo 3 copia para `audio/eventos.json` (mudou o `som`, rode `python linha.py` antes do `mixar.py`);
    o burburinho de festa (`audio/ambiente.py`) também é feito com vozes sintéticas e só entra com `burburinho`.
+   Na trilha, os dois canais de cada instrumento saem juntos, sem atraso entre eles: celular de um alto-falante só
+   soma os canais, e um atraso apagaria notas nessa soma.
 5. `node cenas/renderizar.mjs saida/BC-Fichas-previa-75s.mp4` (e `--marcacoes` para a versão da equipe).
    Para conferir quadros soltos: `node cenas/quadros.mjs <pasta> 12.5 33.0`.
 
-O texto das legendas (e da locução, quando ligada) está em `roteiro.json`; os tempos dos toques na tela seguem as
-palavras das falas gravadas (`linha.py`), e os papéis entram nas pausas entre elas (`linha.py` confere). Mudou o
-texto, refaça a partir do passo 2.
+O texto das legendas (e da locução, quando ligada) está em `roteiro.json` (campo `texto`) e, já dividido em
+linhas, na tabela `quebras` do `linha.py`, que é a que vai para a imagem e para o `.srt`: os dois têm de dizer a
+mesma coisa (`linha.py` confere). Os tempos dos toques na tela seguem as palavras das falas gravadas (`linha.py`),
+e os papéis entram nas pausas entre elas (`linha.py` confere). Mudou o texto, mude nos dois lugares e refaça a
+partir do passo 2.

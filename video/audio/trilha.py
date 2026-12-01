@@ -67,13 +67,13 @@ def teclado(midi, dur, vel):
 
 
 def acorde(t, notas, dur, vel, pan_largura=0.35):
+    # Os dois canais saem juntos, sem atraso entre eles: celular de um alto-falante só soma os canais, e um atraso
+    # (mesmo de poucos milésimos de segundo) apaga notas do teclado nessa soma. A largura vem da posição de cada
+    # nota e da reverberação.
     for k, m in enumerate(notas):
         sinal = teclado(m, dur, vel * (0.9 if k else 1.0))
-        atraso = int(0.011 * SR)
-        estereo = np.zeros((len(sinal) + atraso, 2))
         p = (k / max(1, len(notas) - 1) - 0.5) * 2 * pan_largura
-        estereo[: len(sinal), 0] += sinal * np.cos((p + 1) * np.pi / 4)
-        estereo[atraso:, 1] += sinal * np.sin((p + 1) * np.pi / 4)
+        estereo = np.stack([sinal * np.cos((p + 1) * np.pi / 4), sinal * np.sin((p + 1) * np.pi / 4)], axis=1)
         colocar("teclado", t + k * 0.004, estereo)
 
 

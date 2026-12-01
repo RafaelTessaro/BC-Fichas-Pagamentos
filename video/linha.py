@@ -180,6 +180,10 @@ quebras = {
     "l7a": [["Que tal um BC Fichas na festa?"]],
     "l7b": [["Mande a data e a cidade no WhatsApp."]],
 }
+# a legenda que vai para a imagem (quebras) tem de dizer o mesmo que o 'texto' do roteiro.json
+for f in roteiro:
+    junto = " ".join(l for b in quebras[f["id"]] for l in b).removeprefix("— ")
+    assert junto == f["texto"], f"legenda de {f['id']} diferente do roteiro.json: {junto!r} x {f['texto']!r}"
 legendas = []
 for f in falas:
     blocos = quebras[f["id"]]

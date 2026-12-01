@@ -1,8 +1,8 @@
-"""Mixagem da prévia: trilha e os sons dos toques na tela, nos tempos de eventos.json; e, quando ligados no
-roteiro.json ("som"), a locução com o pedido do cliente, o burburinho e os sons da impressão (impressora com a
-guilhotina, gaveta, papel). O filme entregue está sem a voz sintética e sem os sons da impressão, a pedido do dono.
-Com a locução ligada, a trilha abaixa sozinha durante as falas. Grava audio/mix.wav (48 kHz, estéreo), com volume
-final em -15 LUFS."""
+"""Mixagem da prévia: a trilha, os sons da tela (toques e o bipe do Atualizar) e os das duas passagens de cena, nos
+tempos de eventos.json; e, quando ligados no roteiro.json ("som"), a locução com o pedido do cliente, o burburinho e
+os sons da impressão (impressora com a guilhotina, gaveta, papel). O filme entregue está sem a voz sintética e sem os
+sons da impressão, a pedido do dono. Com a locução ligada, a trilha abaixa sozinha durante as falas.
+Grava audio/mix.wav (48 kHz, estéreo), com volume final em -15 LUFS."""
 import json
 import wave
 from pathlib import Path
@@ -304,7 +304,8 @@ if SOM["burburinho"]:          # (é feito com as vozes sintéticas: sai junto c
 # Com a locução ligada: a impressora fica audível, mas abaixo da voz (as impressões caem nas pausas da locução); a
 # trilha fica ~12 LU abaixo da locução durante a fala e aparece nas pausas e cartelas; o pedido do cliente, ~5 LU
 # abaixo da locução (longe, do outro lado do balcão, mas audível logo no começo).
-# Sem a locução e sem os sons da impressão (o filme entregue): sobram a trilha, inteira, e os toques.
+# Sem a locução e sem os sons da impressão (o filme entregue): sobram a trilha, inteira, os toques, o bipe do
+# Atualizar e as duas passagens de cena.
 mix = (locucao * db(0) + cliente * db(5) + trilha + ambiente * db(-4) + efeitos * db(-2) + impressoes * db(-2))
 
 # ---------------------------------------------------------------- volume final (-15 LUFS, pico -3 dBTP)
