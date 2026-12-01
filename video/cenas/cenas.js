@@ -69,12 +69,7 @@ function matriz3d(w, h, q) {
   const { a, b, d, e, g, hh, x0, y0 } = homografia(q);
   return `matrix3d(${a / w},${d / w},0,${g / w},${b / h},${e / h},0,${hh / h},0,0,1,0,${x0},${y0},0,1)`;
 }
-// O ponto (u, v) do retângulo w x h, levado pela mesma homografia (onde ele cai no quadrilátero)
-function projetar(w, h, q, u, v) {
-  const { a, b, d, e, g, hh, x0, y0 } = homografia(q);
-  const s = u / w, r = v / h, den = g * s + hh * r + 1;
-  return [(a * s + b * r + x0) / den, (d * s + e * r + y0) / den];
-}
+
 
 const palco = document.getElementById("palco");
 const fundo = el("div", "camada", palco);
@@ -103,15 +98,13 @@ function rotulo(pai, icone, texto, x, y) {
   r.innerHTML = ICONE[icone] + `<span>${texto}</span>`;
   return r;
 }
-// lado: 1 = o rótulo entra pela esquerda (preso à esquerda); -1 = entra pela direita (preso à direita)
-function desenharRotulo(r, t, de, ate, lado = 1) {
+function desenharRotulo(r, t, de, ate) {
   const a = janela(t, de, ate, .35, .3);
   mostrar(r, a > 0);
   if (a <= 0) return;
   const k = sai(seg(t, de, de + .45));
   r.style.opacity = a;
-  r.style.transformOrigin = lado > 0 ? "0 50%" : "100% 50%";
-  r.style.transform = `translateX(${(1 - k) * -24 * lado}px) scale(${.96 + .04 * k})`;
+  r.style.transform = `translateX(${(1 - k) * -24}px) scale(${.96 + .04 * k})`;
 }
 
 // ---------------------------------------------------------------- tela do caixa
@@ -235,7 +228,7 @@ function centroNoPalco(tela, r) { return tela.ponto(...meio(r)); }
 // ---------------------------------------------------------------- máquina (fotos do site)
 const FOTOS = {
   cima: { src: "../arte/maquina-cima.png", w: 1172, h: 1080,
-    tela: [[613, 258], [1016, 246], [987, 472], [616, 483]], fenda: { x: 152, y: 387, w: 186 } },
+    tela: [[613, 258], [1016, 246], [987, 472], [616, 483]] },
   frente: { src: "../arte/maquina-frente.png", w: 1200, h: 1050,
     tela: [[539, 259], [872, 398], [719, 681], [438, 480]] },
 };
@@ -251,12 +244,6 @@ class Maquina {
     this.imgs = {};
     for (const n of telas) this.imgs[n] = img(`../material/telas/${n}.png`, this.vidro, null, { visibility: "hidden" });
     this.atual = null;
-    if (this.f.fenda) {
-      const { x, y, w } = this.f.fenda;
-      this.fita = el("div", "fita", this.grupo, { left: x - 10 + "px", top: "0px", width: w + 20 + "px", height: y + "px" });
-      this.rolo = el("div", "abs", this.fita, { left: "10px", width: w + "px" });
-      this.papeis = {};
-    }
   }
   mostrar(nome) {
     if (nome === this.atual) return;
@@ -264,52 +251,18 @@ class Maquina {
     this.imgs[nome].style.visibility = "visible";
     this.atual = nome;
   }
-  // Fichas saindo da impressora: docs = [{doc, inicio, dur}] na ordem em que saem
-  imprimir(t, docs) {
-    if (!this.fita) return;
-    const { y, w } = this.f.fenda;
-    const escala = w / 576;
-    let total = 0;
-    const visiveis = [];
-    for (const d of docs) {
-      const p = this.papeis[d.doc] || (this.papeis[d.doc] = this.novoPapel(d.doc, w));
-      const k = clamp((t - d.inicio) / d.dur);
-      const altura = p.h * escala * k;
-      visiveis.push([p, altura]);
-      total += altura;
-    }
-    for (const p of Object.values(this.papeis)) mostrar(p.e, false);
-    // O papel sobe: o que saiu primeiro fica mais alto
-    let topo = y - total;
-    for (const [p, altura] of visiveis) {
-      if (altura <= 0) continue;
-      mostrar(p.e, true);
-      p.e.style.top = topo + "px";
-      p.e.style.height = altura + "px";
-      topo += altura;
-    }
-  }
-  novoPapel(doc, w) {
-    const e = el("div", "papel", this.rolo, { left: "0px", width: w + "px", overflow: "hidden" });
-    const i = img(`../material/impressoes/${doc}.png`, e, null, { width: w + "px" });
-    const h = { "01-comprovante-abertura": 373, "02-ficha-pastel": 608, "03-ficha-refrigerante": 548,
-      "04-comprovante-sangria": 311, "05-relatorio-fechamento": 946 }[doc];
-    return { e, i, h };
-  }
   // Câmera em coordenadas da foto: centro (x, y) e zoom (1 = foto com 1000 px de altura)
   camera(x, y, z) {
     const k = (1000 / this.f.h) * z;
-    this.tx = 960 - x * k; this.ty = 490 - y * k; this.k = k;
-    this.grupo.style.transform = `translate(${this.tx}px,${this.ty}px) scale(${k})`;
-  }
-  // Onde o ponto (u, v) da tela do caixa (1280 x 800) aparece no palco, com a câmera atual (para tocar na tela da foto)
-  ponto(u, v) {
-    const [x, y] = projetar(1280, 800, this.f.tela, u, v);
-    return [this.tx + x * this.k, this.ty + y * this.k];
+    this.grupo.style.transform = `translate(${960 - x * k}px,${490 - y * k}px) scale(${k})`;
   }
 }
 
 // ---------------------------------------------------------------- papel em close (fichas e comprovantes)
+// Sem cenas da máquina imprimindo: em cada etapa aparece só o papel daquela etapa, que entra subindo um pouco
+// (junto com o som da impressora) e fica parado para ler. entrada(t, de) vai de 0 a 1.
+const entrada = (t, de) => sai(seg(t, de, de + .4));
+const SOBE = 70;                     // px que o papel sobe ao entrar
 function papelGrande(pai, doc, largura) {
   const h = { "01-comprovante-abertura": 373, "02-ficha-pastel": 608, "03-ficha-refrigerante": 548,
     "04-comprovante-sangria": 311, "05-relatorio-fechamento": 946 }[doc];
@@ -322,14 +275,16 @@ function papelGrande(pai, doc, largura) {
 const faixa = el("div", "faixa", palco);
 const legenda = el("div", "legenda", palco);
 const LISTA_MARCACOES = [
-  [0, M.cena2, "T1/T2 · Abertura do filme", "pedido no balcão, ficha de pastel, máquina inteira"],
-  [M.cena2, M.cena2_fim, "T1 · Operação do caixa", "troco inicial, Abrir caixa, comprovante"],
-  [M.cena2_fim, M.maquina_confirmar, "T1 · Operação do caixa", "pedido e pagamento (tela gravada em paralelo)"],
-  [M.maquina_confirmar, M.fichas_close, "T1 · Operação do caixa", "Confirmar e imprimir: tela e impressora no mesmo plano até o papel sair"],
-  [M.fichas_close, M.cena5, "T2 · Impressão e entrega", "papel em close, corte, destacar e entregar"],
-  [M.cena5, M.celular, "T3 · Sangria", "toque, valor, dinheiro saindo e comprovante"],
+  [0, M.cena2, "T1/T2 · Abertura do filme", "pedido no balcão, a ficha de pastel em close, a máquina inteira"],
+  [M.cena2, M.impressao_abertura - .1, "T1 · Operação do caixa", "troco inicial e Abrir caixa"],
+  [M.impressao_abertura - .1, M.cena2_fim, "T1 · Operação do caixa", "o comprovante de abertura em close (sem a máquina imprimindo)"],
+  [M.cena2_fim, M.toque_confirmar + TROCA, "T1 · Operação do caixa", "pedido e pagamento (tela gravada em paralelo)"],
+  [M.toque_confirmar + TROCA, M.cena5, "T2 · Fichas e entrega", "as duas fichas em close, o nome da festa, a entrega ao cliente"],
+  [M.cena5, M.sangria_fim, "T3 · Sangria", "toque, valor e Registrar sangria"],
+  [M.sangria_fim, M.celular, "T3 · Sangria", "o comprovante em close e guardado com o dinheiro"],
   [M.celular, M.cena7, "T4 · Painel no celular", "mão no celular + gravação nativa da tela"],
-  [M.cena7, M.final, "T3 · Fechamento", "valor contado, Fechar caixa e imprimir, relatório"],
+  [M.cena7, M.toque_fechar_imprimir + TROCA, "T3 · Fechamento", "valor contado e Fechar caixa e imprimir"],
+  [M.toque_fechar_imprimir + TROCA, M.final, "T3 · Fechamento", "o relatório em close: formas de pagamento e dinheiro da gaveta"],
   [M.final, 99, "Plano final", "máquina e as duas fichas (foto ou filmagem)"],
 ];
 const marcacao = el("div", "marcacao", palco);
@@ -362,14 +317,13 @@ cena(0, M.teaser_impressao - .1, raiz => {
   tela.raiz.style.opacity = seg(t, 0, .45);
 });
 
-// 1b. A ficha de pastel saindo da impressora
-cena(M.teaser_impressao - .1, M.teaser_revelar, raiz => new Maquina(raiz, "cima", ["05-venda-pastel"]),
-  (t, maq) => {
-    maq.mostrar("05-venda-pastel");
-    const [x, y, z] = trilho(t, [[M.teaser_impressao - .1, 250, 330, 2.6], [M.teaser_revelar, 250, 300, 2.75]]);
-    maq.camera(x, y, z);
-    maq.imprimir(t, [L.impressoes[0]]);
-  });
+// 1b. A ficha de pastel, por um instante (só o papel, com o som da impressora)
+cena(M.teaser_impressao - .1, M.teaser_revelar, raiz => ({ p: papelGrande(raiz, "02-ficha-pastel", 500) }), (t, { p }) => {
+  const k = entrada(t, M.teaser_impressao - .1);
+  const z = lerp(1, 1.04, seg(t, M.teaser_impressao - .1, M.teaser_revelar));
+  p.e.style.transform = `translate(${960 - p.w / 2 * z}px,${450 - p.h / 2 * z + (1 - k) * SOBE}px) scale(${z}) rotate(-1.5deg)`;
+  p.e.style.opacity = k;
+});
 
 // 1c. A máquina inteira e o título
 cena(M.teaser_revelar, M.cena2, raiz => {
@@ -403,12 +357,12 @@ cena(M.cena2, M.digitos[0] - 2.25, raiz => new Maquina(raiz, "cima", ["01-abertu
   maq.camera(x, y, z);
 });
 
-// 2b. O troco inicial e o Abrir caixa
-cena(M.digitos[0] - 2.25, M.toque_abrir + TROCA, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
+// 2b. O troco inicial e o Abrir caixa; o cardápio aparece na tela
+cena(M.digitos[0] - 2.25, M.impressao_abertura - .1, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
   (t, { tela, marcas }) => {
     tela.mostrar(telaEm(t));
     const [x, y, z] = trilho(t, [[M.digitos[0] - 2.25, 640, 400, 1.0], [M.digitos[0] - .4, 760, 360, 1.12],
-      [M.toque_abrir - .5, 760, 380, 1.12]]);
+      [M.toque_abrir - .5, 760, 380, 1.12], [M.toque_abrir + .15, 760, 380, 1.12], [M.impressao_abertura - .1, 680, 395, 1.03]]);
     tela.camera(x, y, z);
     marcas.limpar();
     const teclas = ["5", "0", "0", "0"];
@@ -417,12 +371,12 @@ cena(M.digitos[0] - 2.25, M.toque_abrir + TROCA, raiz => ({ tela: new Tela(raiz)
     marcas.terminar();
   });
 
-// 2c. O comprovante de abertura saindo e o cardápio carregado na tela
-cena(M.toque_abrir + TROCA, M.cena2_fim, raiz => new Maquina(raiz, "cima", ["03-venda-caixa-aberto"]), (t, maq) => {
-  maq.mostrar("03-venda-caixa-aberto");
-  const [x, y, z] = trilho(t, [[M.toque_abrir + TROCA, 560, 380, 1.32], [M.cena2_fim, 575, 372, 1.38]]);
-  maq.camera(x, y, z);
-  maq.imprimir(t, [L.impressoes[1]]);
+// 2c. O comprovante de abertura (só o papel, com o som da impressora)
+cena(M.impressao_abertura - .1, M.cena2_fim, raiz => ({ p: papelGrande(raiz, "01-comprovante-abertura", 720) }), (t, { p }) => {
+  const k = entrada(t, M.impressao_abertura - .1);
+  const z = lerp(1, 1.05, seg(t, M.impressao_abertura - .1, M.cena2_fim));
+  p.e.style.transform = `translate(${960 - p.w / 2 * z}px,${440 - p.h / 2 * z + (1 - k) * SOBE}px) scale(${z}) rotate(-1deg)`;
+  p.e.style.opacity = k;
 });
 
 // Lupa da tela do caixa: recortes da própria captura, ampliados (para ler no celular). Cada recorte pode ter a
@@ -475,8 +429,8 @@ cena(M.cena2_fim, M.toque_pagamento - .02, raiz => {
     }
   });
 
-// 4a. Pagamento em dinheiro: nota de vinte e o troco (o close termina quando a voz diz "troco")
-cena(M.toque_pagamento - .02, M.maquina_confirmar, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
+// 4a. Pagamento em dinheiro: os 20 reais, o troco e o toque em "Confirmar e imprimir fichas"
+cena(M.toque_pagamento - .02, M.toque_confirmar + TROCA, raiz => ({ tela: new Tela(raiz), marcas: new Marcas(raiz) }),
   (t, { tela, marcas }) => {
     tela.mostrar(telaEm(t));
     const [x, y, z] = trilho(t, [[M.toque_pagamento, 640, 400, 1.0], [M.toque_pagamento + .45, 640, 400, 1.18],
@@ -488,31 +442,14 @@ cena(M.toque_pagamento - .02, M.maquina_confirmar, raiz => ({ tela: new Tela(rai
     marcas.toque(t, M.toque_nota20, centroNoPalco(tela, G.pagamento["nota-20"]), 1.0);
     const tr = G.pagamento.troco, vt = G.pagamento["valor-troco"];
     // (a caixa verde do troco, com folga pequena: os botões de nota ficam logo acima e o Confirmar logo abaixo)
-    marcas.moldura(t, M.destaque_troco, M.maquina_confirmar,
+    marcas.moldura(t, M.destaque_troco, M.toque_confirmar - .1,
       retangulo(tela, [tr[0] - 16, Math.min(tr[1], vt[1]) - 10, vt[0] + vt[2] - tr[0] + 32, Math.max(tr[3], vt[3]) + 20]), 6);
+    marcas.toque(t, M.toque_confirmar, centroNoPalco(tela, G.pagamento.confirmar), 1.1, true);
     marcas.terminar();
   });
 
-// 4b. O toque em "Confirmar e imprimir fichas" e as duas fichas saindo, com a tela e a impressora no mesmo plano
-// (sem corte entre o toque e o papel: o tempo real entre a confirmação e a impressão)
-const docsFichas = [L.impressoes[2], L.impressoes[3]];
-cena(M.maquina_confirmar, M.fichas_close, raiz => ({
-  maq: new Maquina(raiz, "cima", ["10-pagamento-recebido-20", "11-pagamento-imprimindo", "12-pagamento-concluido"]),
-  marcas: new Marcas(raiz),
-}), (t, { maq, marcas }) => {
-  maq.mostrar(telaEm(t));
-  // fechado o bastante para ler o toque na tela, com a impressora (à esquerda) no mesmo quadro; a ficha sobe e sai
-  // por cima, e o close do papel continua o movimento
-  const [x, y, z] = trilho(t, [[M.maquina_confirmar, 584, 330, 1.75], [M.fichas_close, 575, 322, 1.82]]);
-  maq.camera(x, y, z);
-  maq.imprimir(t, docsFichas);
-  marcas.limpar();
-  marcas.toque(t, M.toque_confirmar, maq.ponto(...meio(G.pagamento.confirmar)), .9, true);
-  marcas.terminar();
-});
-
-// 4c. Destacar as fichas e entregar ao cliente
-cena(M.fichas_close, M.cena5, raiz => {
+// 4b. As duas fichas (só o papel: cada uma entra com o som da impressora), o nome da festa e a entrega ao cliente
+cena(M.toque_confirmar + TROCA, M.cena5, raiz => {
   const mesa = el("div", "camada", raiz);
   const p1 = papelGrande(mesa, "02-ficha-pastel", 410);
   const p2 = papelGrande(mesa, "03-ficha-refrigerante", 410);
@@ -527,19 +464,17 @@ cena(M.fichas_close, M.cena5, raiz => {
     background: "linear-gradient(180deg, rgba(7,10,8,0) 0%, rgba(7,10,8,.95) 20%, #070a08 34%)" });
   return { mesa, p1, p2, brilho, veu };
 }, (t, { mesa, p1, p2, brilho, veu }) => {
-  // Antes de destacar: as duas fichas em fila (como saíram); depois, lado a lado; no fim, vão para o cliente
-  const kd = inOut(seg(t, M.destacar_fichas, M.destacar_fichas + .7));
+  // as fichas lado a lado, uma por item, cada uma entrando quando a impressora começa; no fim, vão para o cliente
+  const e1 = entrada(t, L.impressoes[2].inicio - .15), e2 = entrada(t, L.impressoes[3].inicio - .15);
   const ke = inOut(seg(t, M.entregar, M.entregar + .9));
-  const cam = lerp(1.0, 1.0, kd);
-  const alturaFila = p1.h + p2.h;
-  const x1 = lerp(960 - p1.w / 2, 960 - p1.w - 30, kd) + ke * 1300;
-  const y1 = lerp(450 - alturaFila / 2 + 20 - 60 * seg(t, M.fichas_close, M.destacar_fichas), 450 - p1.h / 2, kd);
-  const x2 = lerp(960 - p2.w / 2, 990, kd) + ke * 1300;
-  const y2 = lerp(y1 + p1.h + 2, 450 - p2.h / 2 + 30, kd);
-  const r1 = lerp(0, -2.2, kd) - ke * 8;
-  p1.e.style.transform = `translate(${x1}px,${y1}px) rotate(${r1}deg) scale(${cam})`;
-  p2.e.style.transform = `translate(${x2}px,${y2}px) rotate(${lerp(0, 2.4, kd) - ke * 6}deg) scale(${cam})`;
-  mesa.style.opacity = seg(t, M.fichas_close, M.fichas_close + .2) * (1 - seg(t, M.entregar + .55, M.entregar + .95));
+  const x1 = 960 - p1.w - 30 + ke * 1300, y1 = 450 - p1.h / 2 + (1 - e1) * SOBE;
+  const x2 = 990 + ke * 1300, y2 = 450 - p2.h / 2 + 30 + (1 - e2) * SOBE;
+  const r1 = -2.2 - ke * 8;
+  p1.e.style.transform = `translate(${x1}px,${y1}px) rotate(${r1}deg)`;
+  p2.e.style.transform = `translate(${x2}px,${y2}px) rotate(${2.4 - ke * 6}deg)`;
+  p1.e.style.opacity = e1;
+  p2.e.style.opacity = e2;
+  mesa.style.opacity = 1 - seg(t, M.entregar + .55, M.entregar + .95);
   // close de 3x no topo da ficha do pastel em "com o nome da sua festa" (o nome chega a ~50 px de altura)
   const kz = inOut(seg(t, M.zoom_festa, M.zoom_festa + .45)) * (1 - inOut(seg(t, M.zoom_festa_fim, M.zoom_festa_fim + .4)));
   const th = r1 * Math.PI / 180, u = p1.w * .5, v = p1.h * 188 / 608;
@@ -591,31 +526,16 @@ cena(M.cena5, M.sangria_fim, raiz => {
     }
   });
 
-// 5b. O comprovante da sangria saindo
-cena(M.sangria_fim, M.comprovante_close, raiz => new Maquina(raiz, "cima", ["17-sangria-feita"]), (t, maq) => {
-  maq.mostrar("17-sangria-feita");
-  const [x, y, z] = trilho(t, [[M.sangria_fim, 520, 380, 1.45], [M.comprovante_close, 500, 370, 1.55]]);
-  maq.camera(x, y, z);
-  maq.imprimir(t, [L.impressoes[4]]);
-});
-
-// 5c. O valor no papel e o comprovante sendo guardado
-cena(M.comprovante_close, M.celular + .25, raiz => {
-  const p = papelGrande(raiz, "04-comprovante-sangria", 820);
-  return { p };
-}, (t, { p }) => {
-  const k1 = inOut(seg(t, M.comprovante_close, M.comprovante_close + 1.4));
-  const k2 = inOut(seg(t, M.comprovante_close + 1.6, M.guardar_comprovante - .1));
+// 5b. O comprovante da sangria (só o papel): o valor e o dinheiro que fica no caixa; no fim ele é guardado
+cena(M.sangria_fim, M.celular + .25, raiz => ({ p: papelGrande(raiz, "04-comprovante-sangria", 820) }), (t, { p }) => {
+  const k = entrada(t, M.sangria_fim);
   // o comprovante inteiro e grande, do "ARRAIÁ DA PRAÇA" (com o acento, a ~30 px do topo mesmo com o papel
-  // inclinado) até a assinatura (acima da faixa da legenda): "SANGRIA (RETIRADA)", o VALOR e o DINHEIRO NO CAIXA
-  // sem corte; a câmera chega devagar e depois abre para o papel ser guardado
-  const z = lerp(1.84, 1.05, k2) * lerp(.94, 1, k1);
-  const fy = lerp(p.h * .534, p.h * .55, k2);
+  // inclinado) até a assinatura (acima da faixa da legenda); a câmera chega devagar
+  const z = lerp(1.62, 1.84, inOut(seg(t, M.sangria_fim, M.guardar_comprovante - .2)));
   const desce = inOut(seg(t, M.guardar_comprovante, M.celular + .2)) * 900;
-  const x = 960 - p.w / 2 * z - (p.w * .5 - p.w / 2) * z;
-  const y = 450 - fy * z + desce;
-  p.e.style.transform = `translate(${x}px,${y}px) scale(${z}) rotate(${-1.2 + 1.2 * k2}deg)`;
-  p.e.style.opacity = seg(t, M.comprovante_close, M.comprovante_close + .15);
+  const y = 450 - p.h * .534 * z + desce + (1 - k) * SOBE;
+  p.e.style.transform = `translate(${960 - p.w / 2 * z}px,${y}px) scale(${z}) rotate(-1.2deg)`;
+  p.e.style.opacity = k;
 });
 
 // 6. O painel no celular (BC Fichas Rede, pelo Wi-Fi do evento)
@@ -727,25 +647,18 @@ cena(M.cena7, M.toque_fechar_imprimir + TROCA, raiz => ({ tela: new Tela(raiz), 
     marcas.terminar();
   });
 
-// 7b. O relatório saindo
-cena(M.toque_fechar_imprimir + TROCA, M.relatorio_close, raiz => new Maquina(raiz, "cima", ["21-caixa-fechado"]), (t, maq) => {
-  maq.mostrar("21-caixa-fechado");
-  const [x, y, z] = trilho(t, [[M.toque_fechar_imprimir + TROCA, 480, 330, 1.32], [M.relatorio_close, 470, 310, 1.38]]);
-  maq.camera(x, y, z);
-  maq.imprimir(t, [L.impressoes[5]]);
-});
-
-// 7c. O relatório: totais por forma de pagamento
-cena(M.relatorio_close, M.final, raiz => ({ p: papelGrande(raiz, "05-relatorio-fechamento", 760) }), (t, { p }) => {
-  // foco no papel (fração da altura de 946): vendas por forma de pagamento e total; depois o dinheiro da gaveta
-  // inteiro ("DINHEIRO NA GAVETA" até "DIFERENÇA", com a sangria), acima da faixa da legenda
-  const f = trilho(t, [[M.relatorio_close, .30, 0, 1.45], [M.relatorio_close + .6, .317, 0, 1.6],
+// 7b. O relatório de fechamento (só o papel, com o som da impressora): o topo com o título; depois os totais por
+// forma de pagamento; no fim o dinheiro da gaveta inteiro ("DINHEIRO NA GAVETA" até "DIFERENÇA", com a sangria),
+// acima da faixa da legenda (foco em fração da altura de 946)
+cena(M.toque_fechar_imprimir + TROCA, M.final, raiz => ({ p: papelGrande(raiz, "05-relatorio-fechamento", 760) }), (t, { p }) => {
+  const t0 = M.toque_fechar_imprimir + TROCA;
+  const k = entrada(t, t0);
+  const f = trilho(t, [[t0, .26, 0, 1.25], [M.relatorio_close, .26, 0, 1.25], [M.relatorio_close + .6, .317, 0, 1.6],
     [M.relatorio_gaveta, .317, 0, 1.6], [M.relatorio_gaveta + .55, .668, 0, 1.5]]);
   const fy = f[0], z = f[2];
-  const x = 960 - p.w / 2 * z;
-  const y = 450 - fy * p.h * z;
-  p.e.style.transform = `translate(${x}px,${y}px) scale(${z})`;
-  p.e.style.opacity = 1 - seg(t, M.final - .3, M.final);
+  const y = 450 - fy * p.h * z + (1 - k) * SOBE;
+  p.e.style.transform = `translate(${960 - p.w / 2 * z}px,${y}px) scale(${z})`;
+  p.e.style.opacity = k * (1 - seg(t, M.final - .3, M.final));
 });
 
 // 8. Cartela final: a máquina, as duas fichas e o WhatsApp
@@ -814,10 +727,9 @@ window.render = function (t) {
     c.desenhar(t, c.dados);
   }
   // rótulos de recurso (no canto livre)
-  desenharRotulo(rotulos.treino, t, M.treinamento, M.cena2_fim - .25);
-  // "sem internet" no plano da máquina, no canto de cima à direita (a ficha sobe à esquerda); some antes do close
-  desenharRotulo(rotulos.internet, t, M.sem_internet, M.fichas_close - .05, -1);
-  if (t >= M.sem_internet && t < M.fichas_close) rotulos.internet.style.left = 1920 - 70 - rotulos.internet.offsetWidth + "px";
+  // (sai antes do Abrir caixa: depois dele a tela mostra o cardápio inteiro, que o rótulo cobriria)
+  desenharRotulo(rotulos.treino, t, M.treinamento, M.toque_abrir - .1);
+  desenharRotulo(rotulos.internet, t, M.sem_internet, M.bobinas - .1);
   desenharRotulo(rotulos.bobinas, t, M.bobinas, M.cena5 - .2);
   desenharLegenda(t);
   faixa.style.opacity = 1;
