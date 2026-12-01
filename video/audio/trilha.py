@@ -1,8 +1,11 @@
 """Trilha original da prévia (sintetizada aqui, sem amostras de terceiros): instrumental brasileiro, 110 BPM.
 
 Baixo elétrico sincopado, aro de caixa seco, ganzá discreto e acordes curtos de teclado (tipo piano elétrico).
-Começa leve (ouvimos o pedido do cliente), o baixo entra no toque em "Abrir caixa", a percussão recua na hora da
-impressão das fichas, o pulso volta na sangria e termina com uma cadência curta quando aparece o WhatsApp.
+O timbre é pensado para a trilha tocar sozinha, inclusive em alto-falante de celular: o teclado tem brilho, o baixo
+tem harmônicos (em caixa pequena é por eles que se ouve o baixo) e o ganzá não passa de 11 kHz (sem chiado).
+Começa leve, já no primeiro quadro (o filme pode sair sem locução: a trilha não deixa buraco), o baixo entra no
+toque em "Abrir caixa", a percussão recua quando as fichas aparecem (ficam os acordes longos, o baixo e o ganzá
+baixinho), o pulso volta na sangria e termina com uma cadência curta quando aparece o WhatsApp.
 Grava audio/trilha.wav (48 kHz, estéreo)."""
 import json
 from pathlib import Path
@@ -45,9 +48,10 @@ def baixo(midi, dur, vel):
     f = hz(midi)
     t = np.arange(int((dur + 0.25) * SR)) / SR
     env = (1 - np.exp(-t / 0.003)) * np.exp(-t / 0.55) * np.clip((dur + 0.05 - t) / 0.05, 0, 1)
-    y = (np.sin(2 * np.pi * f * t) + 0.5 * np.exp(-t / 0.22) * np.sin(4 * np.pi * f * t)
-         + 0.22 * np.exp(-t / 0.10) * np.sin(6 * np.pi * f * t) + 0.10 * np.exp(-t / 0.05) * np.sin(8 * np.pi * f * t))
-    y = np.tanh(1.4 * y) / np.tanh(1.4)
+    y = (np.sin(2 * np.pi * f * t) + 0.6 * np.exp(-t / 0.50) * np.sin(4 * np.pi * f * t)
+         + 0.40 * np.exp(-t / 0.35) * np.sin(6 * np.pi * f * t) + 0.25 * np.exp(-t / 0.25) * np.sin(8 * np.pi * f * t)
+         + 0.12 * np.exp(-t / 0.15) * np.sin(10 * np.pi * f * t))
+    y = np.tanh(1.6 * y) / np.tanh(1.6)
     estalo = sosfilt(butter(2, 1800, "low", fs=SR, output="sos"), rng.standard_normal(len(t))) * np.exp(-t / 0.004) * 0.25
     return vel * env * (y + estalo)
 
@@ -55,9 +59,9 @@ def baixo(midi, dur, vel):
 def teclado(midi, dur, vel):
     f = hz(midi)
     t = np.arange(int((dur + 0.9) * SR)) / SR
-    indice = 1.1 * np.exp(-t / 0.06) + 0.25
+    indice = 1.7 * np.exp(-t / 0.09) + 0.7
     y = np.sin(2 * np.pi * f * t + indice * np.sin(2 * np.pi * f * t))
-    y += 0.12 * np.exp(-t / 0.025) * np.sin(2 * np.pi * 7.1 * f * t)
+    y += 0.20 * np.exp(-t / 0.06) * np.sin(2 * np.pi * 7.1 * f * t)
     env = (1 - np.exp(-t / 0.002)) * np.exp(-t / 1.4) * np.clip((dur + 0.14 - t) / 0.14, 0, 1)
     return vel * env * y
 
@@ -83,7 +87,7 @@ def aro(vel):
 
 def ganza(vel):
     t = np.arange(int(0.07 * SR)) / SR
-    ruido = sosfilt(butter(3, 5200, "high", fs=SR, output="sos"), rng.standard_normal(len(t)))
+    ruido = sosfilt(butter(2, [4200, 11000], "band", fs=SR, output="sos"), rng.standard_normal(len(t)))
     env = (1 - np.exp(-t / 0.004)) * np.exp(-t / 0.028)
     return vel * ruido * env
 
@@ -95,7 +99,7 @@ CADENCIA = [[60, 64, 67, 71], [54, 60, 64, 69], [59, 62, 66, 69, 74]]
 
 # Seções (índice do compasso a partir da GRADE)
 ULTIMO = 32                      # acorde final
-PERC_SAI = linha["momentos"]["impressao_fichas"] - 0.5     # a percussão recua na impressão
+PERC_SAI = linha["momentos"]["impressao_fichas"] - 0.5     # a percussão recua quando as fichas aparecem
 PULSO_VOLTA = linha["momentos"]["toque_sangria"]           # e volta no toque em Sangria
 
 
@@ -108,6 +112,12 @@ BAIXO = [(0, 0, 2, 1.0), (3, 0, 1, 0.55), (4, 7, 2, 0.85), (7, 0, 1, 0.7), (8, 0
 TECLADO = [(2, 1, 0.55), (5, 1, 0.7), (8, 2, 0.6), (11, 1, 0.68), (14, 2, 0.72)]
 CLAVE = [(0, 0.85), (6, 0.8), (12, 0.85), (20, 0.8), (24, 0.85)]          # 2 compassos (3-2)
 ACENTO = [0.45, 0.8, 0.5, 1.0]
+
+# Entrada: o filme começa com som. Um acorde macio no primeiro quadro (o D9, que resolve no G do compasso 0) e o
+# ganzá chegando nas últimas colcheias antes dele
+acorde(0.12, VOZES[3], GRADE - 0.12 - 0.1, 0.44)
+for k in range(8, 0, -1):
+    colocar("ganza", GRADE - k * SEMI, ganza(0.34 * ACENTO[(16 - k) % 4] * (1 - k / 11)), pan=-0.3)
 
 for n in range(0, ULTIMO + 1):
     t0 = compasso_t(n)
@@ -122,17 +132,23 @@ for n in range(0, ULTIMO + 1):
         notas_prox = CADENCIA[n + 1 - 30] if n + 1 >= 30 else VOZES[proximo]
         recuo = PERC_SAI <= t0 + 2 * SEMI and t0 < PULSO_VOLTA - 0.1
         if n <= 1:
-            # Introdução: um acorde longo e macio por compasso, mais um toque curto
-            acorde(t0, notas, COMP * 0.85, 0.32 + 0.05 * n)
-            acorde(t0 + 14 * SEMI, notas_prox, SEMI * 2, 0.28)
+            # Introdução, em meio-tempo: um acorde longo e macio por compasso, outro leve no meio e um toque curto
+            acorde(t0, notas, COMP * 0.85, 0.50 + 0.05 * n)
+            acorde(t0 + 8 * SEMI, notas, SEMI * 4, 0.36)
+            acorde(t0 + 14 * SEMI, notas_prox, SEMI * 2, 0.40)
         elif recuo:
-            acorde(max(t0, PERC_SAI), notas, COMP * 0.95, 0.34)
+            # com as fichas na tela, em meio-tempo: um acorde no começo do compasso e outro, mais leve, no meio
+            acorde(max(t0, PERC_SAI), notas, COMP * 0.5, 0.42)
+            if t0 + 8 * SEMI < PULSO_VOLTA - 0.6:
+                acorde(t0 + 8 * SEMI, notas, COMP * 0.45, 0.36)
         elif n == 31:
             acorde(t0, notas, COMP * 0.95, 0.5)
         else:
+            # (antes de o baixo entrar, o teclado vai um pouco mais à frente e abre espaço aos poucos)
+            presenca = {2: 0.82, 3: 0.78, 4: 0.72}.get(n, 0.62)
             for passo, dur, vel in TECLADO:
                 usa = notas_prox if passo == 14 else notas
-                acorde(t0 + passo * SEMI, usa, dur * SEMI * 0.9, vel * 0.62)
+                acorde(t0 + passo * SEMI, usa, dur * SEMI * 0.9, vel * presenca)
     else:
         acorde(t0, CADENCIA[2], 3.2, 0.62)
     # -- baixo (entra no toque em "Abrir caixa")
@@ -142,8 +158,11 @@ for n in range(0, ULTIMO + 1):
         if n == ULTIMO:
             colocar("baixo", t0, baixo(raiz - 12, 3.0, 1.0))
         elif PERC_SAI <= t0 + 2 * SEMI and t0 < PULSO_VOLTA - 0.1:
-            if t0 >= PERC_SAI + 2.0:
-                colocar("baixo", t0, baixo(raiz, COMP * 0.9, 0.55))
+            # meio-tempo: a fundamental no começo do compasso e a quinta no meio; no último, a nota de passagem
+            colocar("baixo", t0, baixo(raiz, 7 * SEMI, 0.55))
+            colocar("baixo", t0 + 8 * SEMI, baixo(raiz + 7, 5 * SEMI, 0.42))
+            if abs(compasso_t(n + 1) - PULSO_VOLTA) < 0.05:
+                colocar("baixo", t0 + 14 * SEMI, baixo(raiz_prox - 1, 2 * SEMI * 0.92, 0.6))
         elif n == 31:
             for passo, nota, vel in [(0, raiz, 0.95), (8, raiz + 2, 0.8), (12, raiz + 4, 0.85), (14, raiz + 6, 0.85)]:
                 colocar("baixo", t0 + passo * SEMI, baixo(nota, 1.8 * SEMI, vel))
@@ -162,20 +181,20 @@ for n in range(0, ULTIMO + 1):
                 tt = t0 + (passo - base) * SEMI
                 if PERC_SAI <= tt < PULSO_VOLTA - 0.6:
                     continue
-                colocar("aro", tt, aro(vel * (0.55 if n < 5 else 0.75)), pan=0.25)
+                colocar("aro", tt, aro(vel * (0.66 if n < 5 else 0.75)), pan=0.25)
     # virada que traz o pulso de volta na sangria
     if abs(compasso_t(n + 1) - PULSO_VOLTA) < 0.05:
         for k, passo in enumerate([12, 13, 14, 15]):
             colocar("aro", t0 + passo * SEMI, aro(0.45 + 0.12 * k), pan=0.25)
     if n == ULTIMO:
         colocar("aro", t0, aro(0.9), pan=0.25)
-    # -- ganzá (discreto, a partir do segundo compasso)
-    if 1 <= n < ULTIMO:
+    # -- ganzá (discreto, desde o primeiro compasso)
+    if n < ULTIMO:
         for passo in range(16):
             tt = t0 + passo * SEMI + (0.008 if passo % 4 == 1 else 0.006 if passo % 4 == 3 else 0.0)
-            vel = ACENTO[passo % 4] * (0.35 if n < 2 else 0.5 if n < 5 else 0.62)
+            vel = ACENTO[passo % 4] * (0.42 if n < 2 else 0.56 if n < 5 else 0.62)
             if PERC_SAI <= tt < PULSO_VOLTA - 0.6:
-                vel *= 0.0 if tt < PERC_SAI + 2.5 else 0.45
+                vel *= 0.45
             if n == 31:
                 vel *= 0.7
             if vel > 0:
@@ -186,7 +205,7 @@ t = np.arange(int(1.6 * SR)) / SR
 ir = rng.standard_normal((len(t), 2)) * np.exp(-t / 0.17)[:, None]
 ir = sosfilt(butter(2, 5000, "low", fs=SR, output="sos"), ir, axis=0)
 ir /= np.sqrt((ir ** 2).sum(axis=0, keepdims=True))
-niveis = {"baixo": (0.9, 0.06), "teclado": (0.55, 0.22), "aro": (0.42, 0.20), "ganza": (0.16, 0.10)}
+niveis = {"baixo": (0.60, 0.06), "teclado": (0.66, 0.22), "aro": (0.66, 0.20), "ganza": (0.30, 0.10)}
 mix = np.zeros((N, 2))
 for nome, (nivel, molhado) in niveis.items():
     seco = pistas[nome]
@@ -195,6 +214,12 @@ for nome, (nivel, molhado) in niveis.items():
 
 # Baixo e graves sem lama; fim em fade
 mix = sosfilt(butter(2, 35, "high", fs=SR, output="sos"), mix, axis=0)
+# Presença: +4 dB em volta de 2,8 kHz (sino largo), para o teclado e o aro aparecerem também em alto-falante pequeno
+w0 = 2 * np.pi * 2800 / SR
+A, alfa = 10 ** (4 / 40), np.sin(w0) / (2 * 0.7)
+a0 = 1 + alfa / A
+sino = np.array([[(1 + alfa * A) / a0, -2 * np.cos(w0) / a0, (1 - alfa * A) / a0, 1.0, -2 * np.cos(w0) / a0, (1 - alfa / A) / a0]])
+mix = sosfilt(sino, mix, axis=0)
 fim = int((DUR - 0.25) * SR)
 mix[fim:] *= np.linspace(1, 0, N - fim)[:, None]
 mix *= 10 ** (-3 / 20) / np.abs(mix).max()

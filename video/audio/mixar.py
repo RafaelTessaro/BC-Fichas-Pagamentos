@@ -1,6 +1,8 @@
-"""Mixagem da prévia: locução, voz do cliente, trilha, burburinho e os sons físicos (toques, impressora com a
-guilhotina, gaveta, papel), nos tempos de eventos.json. A trilha abaixa sozinha durante as falas e o som da
-impressora fica na frente. Grava audio/mix.wav (48 kHz, estéreo), com volume final em -15 LUFS."""
+"""Mixagem da prévia: trilha e os sons dos toques na tela, nos tempos de eventos.json; e, quando ligados no
+roteiro.json ("som"), a locução com o pedido do cliente, o burburinho e os sons da impressão (impressora com a
+guilhotina, gaveta, papel). O filme entregue está sem a voz sintética e sem os sons da impressão, a pedido do dono.
+Com a locução ligada, a trilha abaixa sozinha durante as falas. Grava audio/mix.wav (48 kHz, estéreo), com volume
+final em -15 LUFS."""
 import json
 import wave
 from pathlib import Path
@@ -11,6 +13,8 @@ from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
 aqui = Path(__file__).resolve().parent
 linha = json.loads((aqui / "eventos.json").read_text(encoding="utf-8"))
+# o que entra no som (roteiro.json, "som"; o que não estiver lá entra)
+SOM = {"locucao": True, "burburinho": True, "impressora": True, "gaveta": True, "papel": True, **linha.get("som", {})}
 SR = 48000
 DUR = linha["duracao"]
 N = int(DUR * SR)
@@ -127,7 +131,7 @@ def girar_fase(x, frequencias=(120, 240, 480, 960)):
 # ---------------------------------------------------------------- vozes
 locucao = np.zeros((N, 2))
 cliente = np.zeros((N, 2))
-for f in linha["falas"]:
+for f in linha["falas"] if SOM["locucao"] else []:
     voz = ler(aqui / "vozes" / f"{f['id']}.wav")
     if f["cliente"]:
         # Do outro lado do balcão: mais longe, com a sala, um pouco à esquerda
@@ -148,11 +152,14 @@ for f in linha["falas"]:
         colocar(locucao, f["inicio"], voz[:, 0])
 # A locução sai com os picos controlados antes da soma: pico real até 11 dB acima do volume dela (assim o
 # limitador final quase não trabalha e não mexe na voz)
-locucao = girar_fase(locucao)
-locucao, reducao = limitar(locucao, lufs(locucao) + 11.0)
-print(f"locução: limitador tirou até {reducao:.1f} dB")
-locucao *= db(-3) / max(1e-9, np.abs(locucao).max())
-cliente *= db(-9) / max(1e-9, np.abs(cliente).max())
+if SOM["locucao"]:
+    locucao = girar_fase(locucao)
+    locucao, reducao = limitar(locucao, lufs(locucao) + 11.0)
+    print(f"locução: limitador tirou até {reducao:.1f} dB")
+    locucao *= db(-3) / max(1e-9, np.abs(locucao).max())
+    cliente *= db(-9) / max(1e-9, np.abs(cliente).max())
+else:
+    print("sem locução (roteiro.json, \"som\"): as falas ficam só nas legendas")
 
 # ---------------------------------------------------------------- sons físicos
 
@@ -228,19 +235,22 @@ def atualizar():
 
 efeitos = np.zeros((N, 2))
 impressoes = np.zeros((N, 2))
+# Sem a locução a trilha fica inteira, sem abaixar: os toques sobem 4 dB para continuarem audíveis, como um clique
+# discreto junto do dedo (na altura das batidas da percussão, não acima delas)
+mais = 0 if SOM["locucao"] else 4
 for e in linha["efeitos"]:
     tipo = e["tipo"]
     if tipo == "toque":
-        colocar(efeitos, e["t"] - 0.01, toque(), pan=0.15, ganho=db(-12))
+        colocar(efeitos, e["t"] - 0.01, toque(), pan=0.15, ganho=db(-12 + mais))
     elif tipo == "toque_celular":
-        colocar(efeitos, e["t"] - 0.01, toque(True), pan=-0.1, ganho=db(-14))
+        colocar(efeitos, e["t"] - 0.01, toque(True), pan=-0.1, ganho=db(-14 + mais))
     elif tipo == "atualizar":
         colocar(efeitos, e["t"], atualizar(), ganho=db(-6))
-    elif tipo == "impressora":
+    elif tipo == "impressora" and SOM["impressora"]:
         colocar(impressoes, e["t"], impressora(e["dur"]), pan=-0.3, ganho=db(-3))
-    elif tipo == "gaveta":
+    elif tipo == "gaveta" and SOM["gaveta"]:
         colocar(efeitos, e["t"], gaveta(), pan=0.05, ganho=db(-6))
-    elif tipo == "papel":
+    elif tipo == "papel" and SOM["papel"]:
         colocar(efeitos, e["t"], papel(), pan=-0.1, ganho=db(-8))
     elif tipo == "passagem":
         colocar(efeitos, e["t"] - 0.35, passagem(), ganho=db(-10))
@@ -264,6 +274,8 @@ def envelope(sinal, ataque, soltura):
 
 trilha = ler(aqui / "trilha.wav")[:N]
 trilha = np.vstack([trilha, np.zeros((N - len(trilha), 2))])
+# a trilha entra sempre com o mesmo volume (-19,8 LUFS antes de abaixar nas falas), qualquer que seja o pico do arquivo
+trilha *= db(-19.8 - lufs(trilha))
 fala = locucao + cliente
 env_fala = envelope(fala, 0.04, 0.45)
 env_imp = envelope(impressoes, 0.03, 0.30)
@@ -271,27 +283,29 @@ env_imp = envelope(impressoes, 0.03, 0.30)
 abaixa = np.clip(env_fala / (0.05 + env_fala), 0, 1) * 9 + np.clip(env_imp / (0.03 + env_imp), 0, 1) * 5
 trilha *= db(-abaixa)[:, None]
 
-if not (aqui / "ambiente.wav").exists():
-    # o burburinho fica guardado em FLAC (menor); refaz o WAV com o ffmpeg
-    import subprocess
-    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(aqui / "ambiente.flac"),
-                    str(aqui / "ambiente.wav")], check=True)
-ambiente = ler(aqui / "ambiente.wav")[:N]
-ambiente = np.vstack([ambiente, np.zeros((N - len(ambiente), 2))])
-t = np.arange(N) / SR
-m = linha["momentos"]
-# Mais alto no começo (o balcão da festa), baixo no meio, sobe um pouco no celular (a equipe continua vendendo)
-nivel_amb = np.interp(t, [0, 0.3, m["cena2"] - 0.75, m["cena2"] + 0.25, m["celular"], m["celular"] + 0.8, m["cena7"] - 0.5,
-                          m["cena7"] + 0.5, DUR - 3, DUR],
-                      [-60, -16, -16, -27, -27, -21, -21, -28, -28, -60])
-ambiente *= db(nivel_amb)[:, None]
-ambiente *= db(-abaixa * 0.4)[:, None]
+ambiente = np.zeros((N, 2))
+if SOM["burburinho"]:          # (é feito com as vozes sintéticas: sai junto com a locução)
+    if not (aqui / "ambiente.wav").exists():
+        # o burburinho fica guardado em FLAC (menor); refaz o WAV com o ffmpeg
+        import subprocess
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(aqui / "ambiente.flac"),
+                        str(aqui / "ambiente.wav")], check=True)
+    ambiente = ler(aqui / "ambiente.wav")[:N]
+    ambiente = np.vstack([ambiente, np.zeros((N - len(ambiente), 2))])
+    t = np.arange(N) / SR
+    m = linha["momentos"]
+    # Mais alto no começo (o balcão da festa), baixo no meio, sobe um pouco no celular (a equipe continua vendendo)
+    nivel_amb = np.interp(t, [0, 0.3, m["cena2"] - 0.75, m["cena2"] + 0.25, m["celular"], m["celular"] + 0.8,
+                              m["cena7"] - 0.5, m["cena7"] + 0.5, DUR - 3, DUR],
+                          [-60, -16, -16, -27, -27, -21, -21, -28, -28, -60])
+    ambiente *= db(nivel_amb)[:, None]
+    ambiente *= db(-abaixa * 0.4)[:, None]
 
-# (a impressora fica audível, mas abaixo da voz: as impressões caem nas pausas da locução)
-# A trilha fica ~12 LU abaixo da locução durante a fala e aparece nas pausas e cartelas; o pedido do cliente, ~5 LU
-# abaixo da locução (longe, do outro lado do balcão, mas audível logo no começo)
-mix = (locucao * db(0) + cliente * db(5) + trilha * db(-3) + ambiente * db(-4) + efeitos * db(-2)
-       + impressoes * db(-2))
+# Com a locução ligada: a impressora fica audível, mas abaixo da voz (as impressões caem nas pausas da locução); a
+# trilha fica ~12 LU abaixo da locução durante a fala e aparece nas pausas e cartelas; o pedido do cliente, ~5 LU
+# abaixo da locução (longe, do outro lado do balcão, mas audível logo no começo).
+# Sem a locução e sem os sons da impressão (o filme entregue): sobram a trilha, inteira, e os toques.
+mix = (locucao * db(0) + cliente * db(5) + trilha + ambiente * db(-4) + efeitos * db(-2) + impressoes * db(-2))
 
 # ---------------------------------------------------------------- volume final (-15 LUFS, pico -3 dBTP)
 # Teto em -3 dBTP: a compressão AAC do MP4 cria picos entre as amostras; com folga de 2 dB o arquivo final fica

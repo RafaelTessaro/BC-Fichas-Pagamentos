@@ -2,12 +2,15 @@
 
 Os tempos das falas vêm das durações da voz sintética (audio/vozes/duracoes.json) e do tempo de cada palavra
 (audio/vozes/palavras.json); os toques na tela caem nas palavras certas ("pastel", "refrigerante", "Atualizar").
-Grava cenas/linha.js (para as cenas), audio/eventos.json (para a mixagem) e saida/legendas.srt."""
+Grava cenas/linha.js (para as cenas), audio/eventos.json (para a mixagem) e saida/BC-Fichas-previa-75s.srt.
+
+O filme pode sair sem a locução (roteiro.json, "som"): as falas continuam dando o tempo das legendas e dos toques."""
 import json
 from pathlib import Path
 
 aqui = Path(__file__).resolve().parent
-roteiro = json.loads((aqui / "roteiro.json").read_text(encoding="utf-8"))["falas"]
+roteiro_inteiro = json.loads((aqui / "roteiro.json").read_text(encoding="utf-8"))
+roteiro = roteiro_inteiro["falas"]
 duracoes = json.loads((aqui / "audio" / "vozes" / "duracoes.json").read_text(encoding="utf-8"))
 palavras = json.loads((aqui / "audio" / "vozes" / "palavras.json").read_text(encoding="utf-8"))
 geometria = json.loads((aqui / "material" / "geometria.json").read_text(encoding="utf-8"))
@@ -208,7 +211,9 @@ srt = "\n".join(f"{i}\n{srt_tempo(l['de'])} --> {srt_tempo(l['ate'])}\n" + "\n".
 
 dados = {"duracao": DURACAO, "fps": 30, "bpm": BPM, "grade": round(GRADE, 4), "compasso": round(COMPASSO, 5),
          "falas": falas, "momentos": M, "impressoes": impressoes, "efeitos": sorted(efeitos, key=lambda e: e["t"]),
-         "legendas": legendas, "geometria": geometria}
+         "legendas": legendas, "geometria": geometria,
+         # o que entra na mixagem (audio/mixar.py): o filme pode sair sem a locução e sem os sons da impressão
+         "som": roteiro_inteiro.get("som", {})}
 (aqui / "cenas" / "linha.js").write_text("window.LINHA = " + json.dumps(dados, ensure_ascii=False) + ";\n", encoding="utf-8")
 (aqui / "audio" / "eventos.json").write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
 for k, v in M.items():

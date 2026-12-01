@@ -1512,5 +1512,12 @@
     56
    ]
   }
+ },
+ "som": {
+  "locucao": false,
+  "burburinho": false,
+  "impressora": false,
+  "gaveta": false,
+  "papel": false
  }
 }

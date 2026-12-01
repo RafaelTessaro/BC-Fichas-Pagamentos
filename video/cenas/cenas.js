@@ -90,6 +90,7 @@ const ICONE = {
   bobina: `<svg viewBox="0 0 40 40" fill="none" stroke="#3ddc77" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="14" cy="20" rx="7" ry="12"/><ellipse cx="14" cy="20" rx="2.5" ry="4.5"/><path d="M14 8h17c3.5 0 6 5.4 6 12s-2.5 12-6 12H14"/></svg>`,
   wifi: `<svg viewBox="0 0 40 40" fill="none" stroke="#3ddc77" stroke-width="3.4" stroke-linecap="round"><path d="M5 15a22 22 0 0 1 30 0"/><path d="M10 21a15 15 0 0 1 20 0"/><path d="M15 27a8 8 0 0 1 10 0"/><circle cx="20" cy="32" r="2" fill="#3ddc77"/></svg>`,
   zap: `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>`,
+  globo: `<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="20" cy="20" r="15"/><ellipse cx="20" cy="20" rx="6.5" ry="15"/><path d="M5 20h30M8 12h24M8 28h24"/></svg>`,
   girar: `<svg viewBox="0 0 24 24" width="100%" height="100%" style="display:block"><path fill="#fff" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>`,
 };
 
@@ -661,7 +662,7 @@ cena(M.toque_fechar_imprimir + TROCA, M.final, raiz => ({ p: papelGrande(raiz, "
   p.e.style.opacity = k * (1 - seg(t, M.final - .3, M.final));
 });
 
-// 8. Cartela final: a máquina, as duas fichas e o WhatsApp
+// 8. Cartela final: a máquina, as duas fichas, o WhatsApp e o site
 cena(M.final, 99, raiz => {
   const luzes = el("div", "camada", raiz);
   const cores = ["#ffb347", "#ffd166", "#ff7a59", "#f4d35e"];
@@ -684,8 +685,10 @@ cena(M.final, 99, raiz => {
   orc.textContent = "Peça seu orçamento";
   const zap = el("div", "zap", raiz, { left: "110px", top: "470px" });
   zap.innerHTML = `<div class="bola">${ICONE.zap}</div><div class="numero">(19) 3023-9050</div>`;
-  // (o pedido "mande a data e a cidade" fica na voz e na legenda, logo abaixo do número: não repete aqui)
-  return { luzes, maq, f1, f2, marca, orc, zap };
+  // o site, embaixo do número (o pedido "mande a data e a cidade" fica na legenda: não repete aqui)
+  const site = el("div", "site", raiz, { left: "124px", top: "628px" });
+  site.innerHTML = `<div class="bola">${ICONE.globo}</div><div class="endereco">bcfichas.balancass.com</div>`;
+  return { luzes, maq, f1, f2, marca, orc, zap, site };
 }, (t, d) => {
   const t0 = M.final;
   d.maq.mostrar("04-venda-vazia");
@@ -708,6 +711,7 @@ cena(M.final, 99, raiz => {
   d.zap.style.opacity = seg(t, M.whatsapp - .05, M.whatsapp + .2);
   d.zap.style.transform = `scale(${.9 + .1 * kz})`;
   d.zap.style.transformOrigin = "0 50%";
+  anima(d.site, M.whatsapp + .45, 18);
   d.luzes.style.opacity = seg(t, t0, t0 + 1);
 });
 
