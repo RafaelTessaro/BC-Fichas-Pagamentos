@@ -484,44 +484,44 @@
   {
    "id": "l4b",
    "inicio": 38.43,
-   "fim": 41.089,
+   "fim": 41.112,
    "texto": "Em Sangria, a equipe informa o valor.",
    "cliente": false,
    "palavras": [
     {
      "p": "Em",
      "de": 38.43,
-     "ate": 38.79
+     "ate": 38.77
     },
     {
      "p": "Sangria,",
-     "de": 38.79,
-     "ate": 39.37
+     "de": 38.77,
+     "ate": 39.31
     },
     {
      "p": "a",
-     "de": 39.61,
-     "ate": 39.69
+     "de": 39.55,
+     "ate": 39.73
     },
     {
      "p": "equipe",
-     "de": 39.69,
-     "ate": 40.01
+     "de": 39.73,
+     "ate": 40.03
     },
     {
      "p": "informa",
-     "de": 40.01,
-     "ate": 40.41
+     "de": 40.03,
+     "ate": 40.47
     },
     {
      "p": "o",
-     "de": 40.41,
-     "ate": 40.43
+     "de": 40.47,
+     "ate": 40.47
     },
     {
      "p": "valor.",
-     "de": 40.43,
-     "ate": 40.67
+     "de": 40.47,
+     "ate": 40.71
     }
    ]
   },
@@ -1001,11 +1001,11 @@
   "bobinas": 32.58,
   "cena5": 35.4,
   "toque_sangria": 36.45,
-  "toque_nota10": 39.64,
-  "lupa_sangria": 39.84,
-  "toque_registrar": 41.01,
-  "impressao_sangria": 41.21,
-  "sangria_fim": 41.46,
+  "toque_nota10": 39.68,
+  "lupa_sangria": 39.88,
+  "toque_registrar": 41.03,
+  "impressao_sangria": 41.23,
+  "sangria_fim": 41.48,
   "comprovante_close": 43.41,
   "guardar_comprovante": 46.09,
   "celular": 46.49,
@@ -1057,7 +1057,7 @@
   },
   {
    "doc": "04-comprovante-sangria",
-   "inicio": 41.21,
+   "inicio": 41.23,
    "dur": 0.58
   },
   {
@@ -1153,19 +1153,19 @@
   },
   {
    "tipo": "toque",
-   "t": 39.64
+   "t": 39.68
   },
   {
    "tipo": "toque",
-   "t": 41.01
+   "t": 41.03
   },
   {
    "tipo": "gaveta",
-   "t": 41.129999999999995
+   "t": 41.15
   },
   {
    "tipo": "impressora",
-   "t": 41.21,
+   "t": 41.23,
    "dur": 0.58
   },
   {
@@ -1307,7 +1307,7 @@
   },
   {
    "de": 38.43,
-   "ate": 41.339,
+   "ate": 41.362,
    "linhas": [
     "Em Sangria, a equipe informa o valor."
    ],

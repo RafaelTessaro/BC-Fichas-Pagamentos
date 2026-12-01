@@ -41,7 +41,7 @@ com o nome da sua festa.
 Precisou recolher dinheiro da gaveta?
 
 10
-00:00:38,430 --> 00:00:41,339
+00:00:38,430 --> 00:00:41,362
 Em Sangria, a equipe informa o valor.
 
 11
