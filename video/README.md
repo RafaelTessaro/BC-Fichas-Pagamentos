@@ -53,6 +53,11 @@ novas estão na tabela acima). Os scripts de medição não estão neste reposit
 | `BC-Fichas-previa-75s.mp4` | Prévia limpa: MP4, H.264, 1920 × 1080, 30 fps, som AAC 48 kHz (trilha, sem voz), legendas na imagem |
 | `BC-Fichas-previa-75s-marcacoes.mp4` | A mesma, com o nome da tomada a filmar em cada trecho e o tempo no canto |
 | `BC-Fichas-previa-75s.srt` | Legendas em português (até 2 linhas) |
+| `opcoes/BC-Fichas-previa-75s-musica-baiao.mp4` | A prévia limpa com a música `baiao`, para comparar |
+| `opcoes/BC-Fichas-previa-75s-musica-samba.mp4` | A prévia limpa com a música `samba`, para comparar |
+
+Os vídeos de `opcoes/` têm a mesma imagem da prévia limpa e servem para o dono escolher a música de ouvido; a troca
+de som descrita abaixo não mexe neles.
 
 ## Como refazer
 
