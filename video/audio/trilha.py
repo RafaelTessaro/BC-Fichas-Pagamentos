@@ -4,7 +4,8 @@ copia para audio/eventos.json) e grava audio/trilha.wav.
 
 Uso: python audio/trilha.py [nome] [--notas]
      nome      roda outra música em vez da do roteiro, para comparar (o nome de um arquivo de audio/trilhas/)
-     --notas   grava também audio/notas.json, com as notas de baixo, acordes e melodia, para conferência"""
+     --notas   grava também audio/notas.json, com as notas de baixo, acordes e melodia, para conferência (sem ele,
+               apaga o de antes, que podia ser de outra música)"""
 import json
 import runpy
 import sys
@@ -27,5 +28,6 @@ else:
 if nome not in TRILHAS:
     sys.exit(f'não há trilha "{nome}" em audio/trilhas/ (há: {", ".join(TRILHAS)}); {origem}')
 sys.argv[1:] = [a for a in sys.argv[1:] if a.startswith("-")]
+(aqui / "notas.json").unlink(missing_ok=True)  # o notas.json de outra música não fica para trás
 print("trilha:", nome)
 runpy.run_path(str(aqui / "trilhas" / f"{nome}.py"), run_name="__main__")

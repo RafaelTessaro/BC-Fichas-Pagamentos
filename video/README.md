@@ -18,12 +18,19 @@ toques; para gravar um locutor de verdade, use o texto de `roteiro.json` e ligue
 
 ## A trilha
 
-A música é original, feita pelo próprio projeto com numpy e scipy (sem gravação nem amostra de terceiros), em
-120 BPM: pop alegre e tropical, com melodia de marimba, flauta, palmas, bateria eletrônica, agogô e tamborim. O dono
-pediu uma música "mais animada, pra deixar a pessoa entusiasmada" (a anterior, de 110 BPM, era calma).
+As músicas são originais, feitas pelo próprio projeto com numpy e scipy (sem gravação nem amostra de terceiros), em
+120 BPM. O dono pediu uma música "mais animada, pra deixar a pessoa entusiasmada" (a anterior, de 110 BPM, era
+calma), e há três para escolher de ouvido, todas na mesma grade do filme:
+
+| `trilha` | Estilo | Animação · alegre · festa |
+| --- | --- | --- |
+| `eletronico` | pop tropical: marimba, flauta, palmas, bateria eletrônica, agogô e tamborim | 0,79 · 0,82 · 0,85 |
+| `baiao` | baião de arraiá: sanfona, pífano, zabumba, triângulo, pandeiro e viola | 0,76 · 0,71 · 0,74 |
+| `samba` | samba-funk de baile: metais, flauta, bandolim, bateria, tamborim, agogô e violão | 0,76 · 0,63 · 0,89 |
 
 As músicas ficam em `audio/trilhas/`, uma por arquivo, e o campo `trilha` do `roteiro.json` diz qual entra no filme
-(hoje, `eletronico`). Uma música nova entra como mais um arquivo nessa pasta: um script Python que lê
+(hoje, `eletronico`; para trocar, mude o campo, rode os passos 3 e 4 e troque o som como em "Quando só o som muda",
+abaixo, sem renderizar). Uma música nova entra como mais um arquivo nessa pasta: um script Python que lê
 `audio/eventos.json` (andamento, grade e momentos do filme) e grava `audio/trilha.wav` com os 75 s do filme (48 kHz,
 estéreo, 16 bits) e, com `--notas`, a lista das notas em `audio/notas.json`. Todas seguem a mesma grade: o compasso
 dura 2 s e a música acompanha o filme. Ela toca desde o começo; a banda entra inteira no toque em **Abrir caixa**
@@ -36,8 +43,8 @@ quanto a música soa alegre e de festa, e a animação é um índice do projeto,
 (alegre, festa, dançante, o contrário de relaxada e de triste, energia, agrado e temas animados); o YAMNet, depois
 de um filtro que imita o alto-falante do celular, acusa som que lembre telefone, alarme ou videogame; o resto é
 conta (picos, soma dos dois canais, ataques nos momentos do filme, notas contra os acordes, semelhança com melodias
-conhecidas). No som do vídeo pronto, a música antiga media 0,52 de animação, 0,29 de alegre e 0,33 de festa; a nova
-mede 0,79, 0,82 e 0,85. Os scripts de medição não estão neste repositório. A última palavra é de quem ouve.
+conhecidas). No som do vídeo pronto, a música antiga media 0,52 de animação, 0,29 de alegre e 0,33 de festa (as
+novas estão na tabela acima). Os scripts de medição não estão neste repositório. A última palavra é de quem ouve.
 
 ## Arquivos prontos (`saida/`)
 
@@ -77,10 +84,10 @@ o Node só o encontra com `export NODE_PATH=$(npm root -g)`.
    festa (`audio/ambiente.py`) também é feito com vozes sintéticas e só entra com `burburinho`.
    O volume do bipe do Atualizar depende da música: a conta do `mixar.py` põe o bipe 3 dB acima dela na faixa das
    duas notas dele (780 a 1480 Hz), mas o volume nunca passa de -6 dB, o fixo que ele tinha antes, nem fica abaixo
-   de -18 dB. Com a música de hoje, que não para nesse ponto, a conta pede mais que esse teto e o bipe sai em
-   -6 dB (o `mixar.py` mostra o valor); ele só abaixa se a música fizer um breque ali, para não gritar sozinho.
-   A soma dos dois canais, que é o que toca num celular de um alto-falante só, foi medida à parte na trilha do
-   filme: perde menos de 0,5 dB.
+   de -18 dB. Na `eletronico` e no `baiao`, que não param nesse ponto, a conta pede mais que esse teto e o bipe sai
+   em -6 dB (o `mixar.py` mostra o valor); o `samba` faz um breque ali e o bipe abaixa para -17,2 dB, para não
+   gritar sozinho. A soma dos dois canais, que é o que toca num celular de um alto-falante só, foi medida à parte
+   nas três músicas: perde até 0,25 dB no som inteiro e até 0,55 dB na faixa que o celular toca.
 5. `node cenas/renderizar.mjs saida/BC-Fichas-previa-75s.mp4` (e `--marcacoes` para a versão da equipe).
    Para conferir quadros soltos: `node cenas/quadros.mjs <pasta> 12.5 33.0`.
 
@@ -97,8 +104,9 @@ done
 O `-aac_pns 0` (também usado pelo `renderizar.mjs`) desliga a substituição de ruído do codificador AAC do ffmpeg,
 por precaução. A compressão AAC passa um pouco do teto da mixagem de qualquer jeito (o MP4 de hoje tem pico de
 -2,7 dBTP, contra -3 do `mix.wav`); por isso o teto fica 2 dB abaixo do limite do arquivo final, que é -1 dBTP. Com
-a substituição de ruído ligada, outra música feita para o filme (o samba-funk, nas batidas de caixa) passou desse
-limite e chegou a -0,3 dBTP. Na música de hoje a opção quase não muda nada (ligada, o pico seria de -2,5 dBTP).
+a substituição de ruído ligada, o pico do `samba` vira sorteio nas batidas de caixa: o `mix.wav` dele dá -1,2 dBTP,
+mas com o volume 0,05 dB mais baixo passa de 0 dBTP (+0,3); desligada, fica entre -2,8 e -2,6 dBTP. Na
+`eletronico` e no `baiao` a opção quase não muda nada (ligada, o pico da `eletronico` seria de -2,5 dBTP).
 
 O texto das legendas (e da locução, quando ligada) está em `roteiro.json` (campo `texto`) e, já dividido em
 linhas, na tabela `quebras` do `linha.py`, que é a que vai para a imagem e para o `.srt`: os dois têm de dizer a
