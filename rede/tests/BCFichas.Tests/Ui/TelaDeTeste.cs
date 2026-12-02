@@ -77,7 +77,11 @@ public sealed class TelaDeTeste : IDisposable
         Atualizar();
     }
 
-    /// <summary>Espera a impressão (que roda fora da tela) gravar os arquivos na pasta.</summary>
+    /// <summary>
+    /// Espera a impressão (que roda fora da tela) gravar os arquivos na pasta. O PNG aparece na pasta assim que
+    /// começa a ser gravado: só conta quando a impressão já o fechou (no Windows, apagar um arquivo ainda aberto dá
+    /// "arquivo em uso").
+    /// </summary>
     public string[] EsperarImpressoes(int quantidade, int milissegundos = 5000)
     {
         var limite = DateTime.UtcNow.AddMilliseconds(milissegundos);
@@ -85,10 +89,24 @@ public sealed class TelaDeTeste : IDisposable
         {
             Dispatcher.UIThread.RunJobs();
             var arquivos = Directory.Exists(PastaImpressoes) ? Directory.GetFiles(PastaImpressoes, "*.png") : [];
-            if (arquivos.Length >= quantidade) return arquivos;
+            if (arquivos.Length >= quantidade && arquivos.All(Fechado)) return arquivos;
             if (DateTime.UtcNow > limite)
                 throw new TimeoutException($"Esperava {quantidade} impressão(ões), saíram {arquivos.Length}.");
             Thread.Sleep(15);
+        }
+    }
+
+    /// <summary>A impressão já terminou de gravar o arquivo (ninguém mais o tem aberto).</summary>
+    private static bool Fechado(string arquivo)
+    {
+        try
+        {
+            using var _ = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.None);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 
