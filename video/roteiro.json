@@ -1,11 +1,13 @@
 {
- "_sobre": "Falas do vídeo de 75 s. 'texto' é a frase da legenda (a divisão em linhas fica na tabela quebras do linha.py, que confere se as duas dizem o mesmo); 'fala' (quando existe) é o que a voz sintética lê; 'trocas' corrige fonemas da voz (ex.: o g de Sangria); 'pergunta' dá o tom de pergunta à fala (audio/pergunta.py, com os tempos da tomada gravada). 'inicio' em segundos; sem 'inicio', entra depois da fala anterior com 'pausa'. 'som' diz o que entra na mixagem: o filme está sem a voz sintética (locução, pedido do cliente e burburinho) e sem os sons da impressão (impressora com a guilhotina, gaveta e papel), a pedido do dono; as falas continuam valendo como legendas e como guia de tempo dos toques na tela.",
+ "_sobre": "Falas do vídeo de 75 s. 'texto' é a frase da legenda (a divisão em linhas fica na tabela quebras do linha.py, que confere se as duas dizem o mesmo); 'fala' (quando existe) é o que a voz sintética lê; 'trocas' corrige fonemas da voz (ex.: o g de Sangria); 'pergunta' dá o tom de pergunta à fala (audio/pergunta.py, com os tempos da tomada gravada). 'inicio' em segundos; sem 'inicio', entra depois da fala anterior com 'pausa'. 'som' diz o que entra na mixagem: o filme está sem a voz sintética (locução, pedido do cliente e burburinho) e sem os sons da impressão (impressora com a guilhotina, gaveta e papel), a pedido do dono, e sem o clique dos toques na tela (toques), que caem fora do tempo da música; as falas continuam valendo como legendas e como guia de tempo dos toques na tela. 'trilha' é o nome da música do filme, uma das que estão em audio/trilhas.",
+ "trilha": "eletronico",
  "som": {
   "locucao": false,
   "burburinho": false,
   "impressora": false,
   "gaveta": false,
-  "papel": false
+  "papel": false,
+  "toques": false
  },
  "falas": [
   {

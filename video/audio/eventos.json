@@ -1,9 +1,9 @@
 {
  "duracao": 75.0,
  "fps": 30,
- "bpm": 110,
- "grade": 1.5409,
- "compasso": 2.18182,
+ "bpm": 120,
+ "grade": 0.45,
+ "compasso": 2.0,
  "falas": [
   {
    "id": "cliente",
@@ -970,7 +970,7 @@
   "orcamento": 68.85,
   "whatsapp": 69.18,
   "parado": 71.0,
-  "acorde_final": 71.36
+  "acorde_final": 72.45
  },
  "impressoes": [
   {
@@ -1518,6 +1518,8 @@
   "burburinho": false,
   "impressora": false,
   "gaveta": false,
-  "papel": false
- }
+  "papel": false,
+  "toques": false
+ },
+ "trilha": "eletronico"
 }

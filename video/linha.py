@@ -4,7 +4,8 @@ Os tempos das falas vêm das durações da voz sintética (audio/vozes/duracoes.
 (audio/vozes/palavras.json); os toques na tela caem nas palavras certas ("pastel", "refrigerante", "Atualizar").
 Grava cenas/linha.js (para as cenas), audio/eventos.json (para a mixagem) e saida/BC-Fichas-previa-75s.srt.
 
-O filme pode sair sem a locução (roteiro.json, "som"): as falas continuam dando o tempo das legendas e dos toques."""
+O filme pode sair sem a locução (roteiro.json, "som"): as falas continuam dando o tempo das legendas e dos toques.
+A trilha é a do campo "trilha" do roteiro.json (audio/trilhas/); todas seguem a grade de compassos daqui."""
 import json
 from pathlib import Path
 
@@ -14,13 +15,20 @@ roteiro = roteiro_inteiro["falas"]
 duracoes = json.loads((aqui / "audio" / "vozes" / "duracoes.json").read_text(encoding="utf-8"))
 palavras = json.loads((aqui / "audio" / "vozes" / "palavras.json").read_text(encoding="utf-8"))
 geometria = json.loads((aqui / "material" / "geometria.json").read_text(encoding="utf-8"))
+# a trilha do filme tem de ser uma das músicas de audio/trilhas/ (confere antes de gravar qualquer arquivo)
+TRILHAS = sorted(p.stem for p in (aqui / "audio" / "trilhas").glob("*.py"))
+TRILHA = roteiro_inteiro.get("trilha")
+assert TRILHA in TRILHAS, \
+    f'roteiro.json: o campo "trilha" tem de ser uma destas: {", ".join(TRILHAS)}; está {TRILHA!r}'
 
 DURACAO = 75.0
-BPM = 110
+BPM = 120
 COMPASSO = 4 * 60 / BPM
-# Primeiro tempo forte da trilha: escolhido para o baixo entrar no toque em "Abrir caixa" (12,45 s) e o pulso
-# voltar no toque em "Sangria" (36,45 s); a cadência final resolve em 71,36 s, no começo dos 4 s parados.
-GRADE = 12.45 - 5 * COMPASSO
+# Primeiro tempo forte da trilha (compasso 0). A 120 BPM o compasso dura 2 s e os compassos caem nos toques do filme:
+# a banda entra inteira no toque em "Abrir caixa" (12,45 s, compasso 6), as fichas começam a aparecer no 2.º tempo do
+# compasso 14 (28,95 s; o compasso começa em 28,45 s), o pulso volta cheio no toque em "Sangria" (36,45 s, compasso
+# 18), a cartela final entra no compasso 34 (68,45 s) e o acorde final cai no compasso 36 (72,45 s).
+GRADE = 12.45 - 6 * COMPASSO
 
 # ---------------------------------------------------------------- falas
 falas = []
@@ -105,6 +113,11 @@ M["celular"] = round(M["guardar_comprovante"] + 0.40, 2)
 M["rede"] = round(F["l5a"]["fim"] - 0.2, 2)
 M["wifi"] = round(M["rede"] + 0.6, 2)                      # o ícone de Wi-Fi do rótulo pulsa logo que ele entra
 M["toque_atualizar"] = round(palavra("l5b", "Atualizar") + 0.02, 2)
+# O bipe do Atualizar toca 0,05 s depois do toque (de 54,08 a 54,43 s), e a trilha guarda lugar para ele no 4.º tempo
+# do compasso 26 (de 53,95 a 54,45 s). O toque segue a fala l5b: se ela for regravada, tem de continuar no lugar.
+assert 54.0 <= M["toque_atualizar"] <= 54.06, \
+    f"toque em Atualizar em {M['toque_atualizar']} s: a trilha guarda lugar para o bipe com o toque em 54,03 s " \
+    "(acerte o inicio de l5b no roteiro.json)"
 M["atualizado"] = round(M["toque_atualizar"] + 0.50, 2)
 M["toque_maquinas"] = round(palavra("l5c", "máquina") - 0.15, 2)
 M["destaque_caixa01"] = round(M["toque_maquinas"] + 0.45, 2)
@@ -122,9 +135,9 @@ M["relatorio_gaveta"] = round(palavra("l6b", "pagamento") - 0.02, 2)
 # 8. Cartela final (01:08-01:15)
 M["final"] = 68.50
 M["orcamento"] = round(M["final"] + 0.35, 2)
-M["whatsapp"] = round(GRADE + 31 * COMPASSO, 2)
+M["whatsapp"] = 69.18      # (a trilha acentua a colcheia depois do 2.º tempo do compasso 34, em 69,20 s)
 M["parado"] = 71.0
-M["acorde_final"] = round(GRADE + 32 * COMPASSO, 2)
+M["acorde_final"] = round(GRADE + 36 * COMPASSO, 2)
 
 # ---------------------------------------------------------------- impressões (o som e o papel saindo)
 # Cada documento: começa, sai em 'dur' segundos e a guilhotina corta no fim
@@ -216,8 +229,11 @@ srt = "\n".join(f"{i}\n{srt_tempo(l['de'])} --> {srt_tempo(l['ate'])}\n" + "\n".
 dados = {"duracao": DURACAO, "fps": 30, "bpm": BPM, "grade": round(GRADE, 4), "compasso": round(COMPASSO, 5),
          "falas": falas, "momentos": M, "impressoes": impressoes, "efeitos": sorted(efeitos, key=lambda e: e["t"]),
          "legendas": legendas, "geometria": geometria,
-         # o que entra na mixagem (audio/mixar.py): o filme pode sair sem a locução e sem os sons da impressão
-         "som": roteiro_inteiro.get("som", {})}
+         # o que entra na mixagem (audio/mixar.py): o filme pode sair sem a locução, sem os sons da impressão e
+         # sem os cliques dos toques
+         "som": roteiro_inteiro.get("som", {}),
+         # a trilha do filme (audio/trilha.py roda a de mesmo nome em audio/trilhas/)
+         "trilha": TRILHA}
 (aqui / "cenas" / "linha.js").write_text("window.LINHA = " + json.dumps(dados, ensure_ascii=False) + ";\n", encoding="utf-8")
 (aqui / "audio" / "eventos.json").write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
 for k, v in M.items():

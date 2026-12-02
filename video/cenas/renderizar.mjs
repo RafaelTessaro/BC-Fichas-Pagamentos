@@ -66,7 +66,10 @@ const temAudio = de === 0 && ate >= 75;
 const { fim } = ffmpeg(["-f", "concat", "-safe", "0", "-i", lista, ...(temAudio ? ["-i", audio] : []),
   "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", String(FPS),
   "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-  "-movflags", "+faststart", ...(temAudio ? ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest"] : []),
+  "-movflags", "+faststart",
+  // som AAC sem a substituição de ruído ("-aac_pns 0"): com ela, numa das músicas feitas para o filme (o
+  // samba-funk), o pico do som comprimido passou de -1 dBTP, o limite do arquivo final; nas outras quase não muda
+  ...(temAudio ? ["-c:a", "aac", "-b:a", "192k", "-aac_pns", "0", "-ar", "48000", "-shortest"] : []),
   "-metadata", "title=BC Fichas - prévia 75 s", saida]);
 await fim;
 rmSync(pasta, { recursive: true, force: true });

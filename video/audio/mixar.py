@@ -1,7 +1,9 @@
-"""Mixagem da prévia: a trilha, os sons da tela (toques e o bipe do Atualizar) e os das duas passagens de cena, nos
-tempos de eventos.json; e, quando ligados no roteiro.json ("som"), a locução com o pedido do cliente, o burburinho e
-os sons da impressão (impressora com a guilhotina, gaveta, papel). O filme entregue está sem a voz sintética e sem os
-sons da impressão, a pedido do dono. Com a locução ligada, a trilha abaixa sozinha durante as falas.
+"""Mixagem da prévia: a trilha, o bipe do Atualizar e os sons das duas passagens de cena, nos tempos de eventos.json;
+e, quando ligados no roteiro.json ("som"), os cliques dos toques na tela, a locução com o pedido do cliente, o
+burburinho e os sons da impressão (impressora com a guilhotina, gaveta, papel). O filme entregue está sem a voz
+sintética e sem os sons da impressão, a pedido do dono, e sem os cliques dos toques: eles caem fora do tempo da
+música e, por cima de uma batida firme, soariam como erro de percussão (a imagem já mostra cada toque).
+Com a locução ligada, a trilha abaixa sozinha durante as falas.
 Grava audio/mix.wav (48 kHz, estéreo), com volume final em -15 LUFS."""
 import json
 import wave
@@ -14,7 +16,8 @@ from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 aqui = Path(__file__).resolve().parent
 linha = json.loads((aqui / "eventos.json").read_text(encoding="utf-8"))
 # o que entra no som (roteiro.json, "som"; o que não estiver lá entra)
-SOM = {"locucao": True, "burburinho": True, "impressora": True, "gaveta": True, "papel": True, **linha.get("som", {})}
+SOM = {"locucao": True, "burburinho": True, "impressora": True, "gaveta": True, "papel": True, "toques": True,
+       **linha.get("som", {})}
 SR = 48000
 DUR = linha["duracao"]
 N = int(DUR * SR)
@@ -235,17 +238,15 @@ def atualizar():
 
 efeitos = np.zeros((N, 2))
 impressoes = np.zeros((N, 2))
-# Sem a locução a trilha fica inteira, sem abaixar: os toques sobem 4 dB para continuarem audíveis, como um clique
-# discreto junto do dedo (na altura das batidas da percussão, não acima delas)
+# Com os cliques ligados e sem a locução a trilha fica inteira, sem abaixar: os toques sobem 4 dB para continuarem
+# audíveis, como um clique discreto junto do dedo (na altura das batidas da percussão, não acima delas)
 mais = 0 if SOM["locucao"] else 4
 for e in linha["efeitos"]:
     tipo = e["tipo"]
-    if tipo == "toque":
+    if tipo == "toque" and SOM["toques"]:
         colocar(efeitos, e["t"] - 0.01, toque(), pan=0.15, ganho=db(-12 + mais))
-    elif tipo == "toque_celular":
+    elif tipo == "toque_celular" and SOM["toques"]:
         colocar(efeitos, e["t"] - 0.01, toque(True), pan=-0.1, ganho=db(-14 + mais))
-    elif tipo == "atualizar":
-        colocar(efeitos, e["t"], atualizar(), ganho=db(-6))
     elif tipo == "impressora" and SOM["impressora"]:
         colocar(impressoes, e["t"], impressora(e["dur"]), pan=-0.3, ganho=db(-3))
     elif tipo == "gaveta" and SOM["gaveta"]:
@@ -276,6 +277,29 @@ trilha = ler(aqui / "trilha.wav")[:N]
 trilha = np.vstack([trilha, np.zeros((N - len(trilha), 2))])
 # a trilha entra sempre com o mesmo volume (-19,8 LUFS antes de abaixar nas falas), qualquer que seja o pico do arquivo
 trilha *= db(-19.8 - lufs(trilha))
+
+# O bipe do Atualizar entra depois da trilha, porque o volume dele depende dela: a conta põe o bipe 3 dB acima da
+# música na faixa das duas notas dele (lá5 e mi6), os dois medidos na média dos canais, e o volume fica entre -18 e
+# -6 dB. (Os 6 dB da conta valem para o bipe antes de ir para o centro, onde cada canal leva cos 45° dele: 3 dB a
+# menos.) Assim, se a música abre um breque para o bipe, ele abaixa junto e não fica gritando sozinho; se a música
+# toca cheia (é o caso da trilha eletronico), a conta pede mais que -6 dB e ele entra nesse teto, o volume de sempre.
+FAIXA_BIPE = [780, 1480]
+
+
+def nivel_na_faixa(sinal, faixa):
+    return np.sqrt(np.mean(filtro(sinal.mean(axis=1) if sinal.ndim > 1 else sinal, "band", faixa, 4) ** 2) + 1e-20)
+
+
+for e in linha["efeitos"]:
+    if e["tipo"] == "atualizar":
+        bipe = atualizar()
+        i = int(round(e["t"] * SR))
+        musica = nivel_na_faixa(trilha[i:i + len(bipe)], FAIXA_BIPE)
+        pedido = db(6) * musica / (nivel_na_faixa(bipe, FAIXA_BIPE) * db(-2))
+        ganho = float(np.clip(pedido, db(-18), db(-6)))
+        colocar(efeitos, e["t"], bipe, ganho=ganho)
+        print(f"bipe do Atualizar em {20 * np.log10(ganho):.1f} dB (a conta pedia {20 * np.log10(pedido):+.1f} dB; "
+              "o volume fica entre -18 e -6)")
 fala = locucao + cliente
 env_fala = envelope(fala, 0.04, 0.45)
 env_imp = envelope(impressoes, 0.03, 0.30)
@@ -304,8 +328,8 @@ if SOM["burburinho"]:          # (é feito com as vozes sintéticas: sai junto c
 # Com a locução ligada: a impressora fica audível, mas abaixo da voz (as impressões caem nas pausas da locução); a
 # trilha fica ~12 LU abaixo da locução durante a fala e aparece nas pausas e cartelas; o pedido do cliente, ~5 LU
 # abaixo da locução (longe, do outro lado do balcão, mas audível logo no começo).
-# Sem a locução e sem os sons da impressão (o filme entregue): sobram a trilha, inteira, os toques, o bipe do
-# Atualizar e as duas passagens de cena.
+# Sem a locução, sem os sons da impressão e sem os cliques dos toques (o filme entregue): sobram a trilha, inteira,
+# o bipe do Atualizar e as duas passagens de cena.
 mix = (locucao * db(0) + cliente * db(5) + trilha + ambiente * db(-4) + efeitos * db(-2) + impressoes * db(-2))
 
 # ---------------------------------------------------------------- volume final (-15 LUFS, pico -3 dBTP)
@@ -323,7 +347,7 @@ for _ in range(4):
 # o quanto o limitador tirou, somando as passadas (o mesmo ganho nos dois canais: basta comparar com a soma original)
 forte = np.abs(bruto).max(axis=1) > 1e-3
 razao = np.abs(mix[forte]).max(axis=1) / (np.abs(bruto[forte]).max(axis=1) * ganho_fixo)
-reducao = -20 * np.log10(max(razao.min(), 1e-9))
+reducao = max(0.0, -20 * np.log10(max(razao.min(), 1e-9)))
 acima_1db = np.count_nonzero(razao < db(-1)) / SR
 print(f"volume {lufs(mix):.1f} LUFS, pico {pico_db(mix):.1f} dBTP (limitador final tirou até {reducao:.1f} dB; "
       f"mais de 1 dB em {acima_1db:.2f} s do filme)")
