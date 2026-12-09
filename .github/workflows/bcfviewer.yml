@@ -1,0 +1,92 @@
+name: BCF Viewer
+
+on:
+  push:
+    paths:
+      - 'bcfviewer/**'
+      - '.github/workflows/bcfviewer.yml'
+  pull_request:
+    paths:
+      - 'bcfviewer/**'
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar o compilador para Windows (MinGW-w64)
+        run: sudo apt-get update -q && sudo apt-get install -y -q mingw-w64
+
+      - name: Testes da parte comum no Linux (também com ASan e UBSan)
+        working-directory: bcfviewer
+        run: make testes-linux && make testes-linux-san
+
+      - name: Compilar para Windows (sem nenhum aviso)
+        working-directory: bcfviewer
+        run: |
+          make all testes-windows 2>&1 | tee compilacao.log
+          if grep -i -E "warning|aviso:" compilacao.log; then echo "::error::A compilação deu avisos"; exit 1; fi
+          ls -la saida/*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compilados
+          path: bcfviewer/saida/*.exe
+          if-no-files-found: error
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: compilados
+          path: compilados
+
+      - name: Testes da parte comum no Windows
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\bcfv-testes" | Out-Null
+          & .\compilados\testes_comum.exe "$env:RUNNER_TEMP\bcfv-testes"
+          if ($LASTEXITCODE -ne 0) { throw "testes_comum falhou ($LASTEXITCODE)" }
+
+      - name: Teste de ponta a ponta (agente de verdade, na mesma máquina)
+        shell: powershell
+        run: |
+          if (-not (Test-Path .\compilados\e2e.exe) -or -not (Test-Path .\compilados\BCFViewerAgente.exe)) {
+            Write-Host "e2e ainda não existe: pulado"; exit 0 }
+          & .\compilados\e2e.exe
+          if ($LASTEXITCODE -ne 0) { throw "e2e falhou ($LASTEXITCODE)" }
+
+      - name: Registro do agente no teste
+        if: always()
+        shell: powershell
+        run: Get-ChildItem -Recurse -Filter agente.log "$env:TEMP","$env:RUNNER_TEMP" -ErrorAction SilentlyContinue |
+          ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName }
+
+      - name: Montar os pacotes
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force pacote\pc, pacote\tablet | Out-Null
+          if (Test-Path .\compilados\BCFViewer.exe) { Copy-Item .\compilados\BCFViewer.exe pacote\pc\ }
+          if (Test-Path .\bcfviewer\instalar\LEIA-ME-PC.txt) { Copy-Item .\bcfviewer\instalar\LEIA-ME-PC.txt pacote\pc\ }
+          if (Test-Path .\compilados\BCFViewerAgente.exe) { Copy-Item .\compilados\BCFViewerAgente.exe pacote\tablet\ }
+          if (Test-Path .\bcfviewer\instalar) {
+            Get-ChildItem .\bcfviewer\instalar -Exclude LEIA-ME-PC.txt | Copy-Item -Destination pacote\tablet\ }
+          Get-ChildItem -Recurse pacote | Format-Table FullName, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BCFViewer-PC
+          path: pacote/pc
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BCFViewer-Agente-tablet
+          path: pacote/tablet
+          if-no-files-found: warn
