@@ -152,6 +152,68 @@ Agente → viewer:
 
 Tipo desconhecido: ignora (compatibilidade futura). Mensagem curta demais: fecha.
 
+### 6. Área de transferência e arquivos (como no TeamViewer)
+
+Valem nos **dois sentidos** (do viewer para o agente e do agente para o viewer), só depois da entrada:
+
+| Tipo | Nome | Conteúdo |
+| --- | --- | --- |
+| `0x50` | AREA_TEXTO | tamanho u32 (até 1 048 576) + texto UTF-8 |
+| `0x51` | AREA_ARQUIVOS | geração u32, quantidade u32 (0 a 10 000; 0 = não há mais arquivos), total u64 (soma dos tamanhos, até 4 GiB), e cada item: tamanho u64, flags u8 (bit 0 = pasta), caminho (tamanho u16 + UTF-8) |
+| `0x52` | PEDIR_ARQUIVOS | geração u32 |
+| `0x53` | TRANSF_INICIO | id u32, motivo u8 (0 = resposta a PEDIR_ARQUIVOS, e então id = geração; 1 = soltar arquivos arrastados, só do viewer para o agente), x u16, y u16 (onde soltou, pixels da tela do agente; 0 no motivo 0), quantidade u32, total u64 |
+| `0x54` | TRANSF_ITEM | id u32, índice u32, tamanho u64, flags u8 (bit 0 = pasta), caminho (u16 + UTF-8) |
+| `0x55` | TRANSF_DADOS | id u32 + de 1 a 262 144 bytes do item atual |
+| `0x56` | TRANSF_FIM | id u32 |
+| `0x57` | TRANSF_CANCELAR | id u32, texto (1 + até 63) |
+| `0x58` | TRANSF_RESULTADO | id u32, situação u8 (0 = feito; 1 = cancelado; 2 = sem espaço no disco; 3 = erro ao gravar; 4 = recusado), texto (1 + até 63: onde ficou, por exemplo `Área de Trabalho`, ou o erro) |
+
+**Caminhos.** Sempre relativos, com `/` separando as partes, até 1024 bytes, até 32 partes, cada parte de 1 a 255
+bytes. Recusa (situação 4) qualquer caminho vazio, absoluto, com letra de unidade, com parte `.` ou `..`, com
+caractere de controle ou `<>:"\|?*`, parte que termina em ponto ou espaço, ou nome reservado do Windows (`CON`,
+`PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, com ou sem extensão, maiúsculas ou minúsculas). A verificação é
+uma função só em `comum/` (`caminho_relativo_valido`), usada pelos dois lados antes de criar qualquer arquivo. As
+pastas aparecem como item próprio (flag pasta, tamanho 0) antes dos arquivos de dentro.
+
+**Uma transferência.** Quem manda envia TRANSF_INICIO, depois, para cada item na ordem, TRANSF_ITEM seguido de
+TRANSF_DADOS que somam exatamente o tamanho do item (nenhum para pasta ou arquivo vazio), e por fim TRANSF_FIM. Quem
+recebe grava numa pasta temporária própria (`%TEMP%\BCFViewer\<id>\`), confere quantidade, tamanhos e total (diferente
+= cancela), confere espaço livre no disco antes (`GetDiskFreeSpaceExW`, com folga de 100 MB) e responde
+TRANSF_RESULTADO. Qualquer lado pode mandar TRANSF_CANCELAR; quem recebe apaga o que gravou. Uma transferência por
+sentido de cada vez. As mensagens de tela, mouse e teclado continuam entre os pedaços (os pedaços de 256 KiB não
+seguram a tela por muito tempo).
+
+**Copiar e colar texto.** Cada lado vigia a própria área de transferência (`AddClipboardFormatListener` numa janela
+própria; o agente usa uma janela só de mensagens, `HWND_MESSAGE`). Quando ela muda por ação da pessoa (não quando foi o
+próprio programa que escreveu: `GetClipboardOwner()` é a sua janela) e tem texto (`CF_UNICODETEXT`), manda AREA_TEXTO
+para o outro lado, que põe o texto na área de transferência dele. Texto maior que 1 MiB não é mandado.
+
+**Copiar e colar arquivos.** Quando a área de transferência passa a ter arquivos (`CF_HDROP`), o lado que copiou
+manda AREA_ARQUIVOS com a lista (pastas abertas por dentro; mais de 10 000 itens ou mais de 4 GiB: não manda e avisa
+com AVISO "Arquivos demais para copiar pelo BCF Viewer"). O outro lado põe na sua área de transferência um `CF_HDROP`
+**sob demanda** (`SetClipboardData(CF_HDROP, NULL)`) e o formato `Preferred DropEffect` = `DROPEFFECT_COPY`. Só quando
+alguém cola (Ctrl+V ou Colar no menu) chega `WM_RENDERFORMAT`: aí ele manda PEDIR_ARQUIVOS, recebe a transferência na
+pasta temporária, mostrando o andamento (no PC: janela "Copiando arquivos de <máquina>…" com Cancelar), e entrega o
+`CF_HDROP` com os itens de primeiro nível da pasta temporária; o Windows copia de lá para onde a pessoa colou. Enquanto
+espera, a janela que respondeu ao `WM_RENDERFORMAT` processa as próprias mensagens (`MsgWaitForMultipleObjects`).
+Limite de 10 minutos; passou disso ou foi cancelado, entrega nada (o colar falha sem travar). Quem copiou guarda a
+lista (caminhos completos) da última geração; PEDIR_ARQUIVOS de geração antiga recebe TRANSF_CANCELAR.
+
+**Arrastar do PC para a máquina.** A janela da sessão aceita arquivos soltos (`DragAcceptFiles`, `WM_DROPFILES`). O
+viewer converte o ponto para pixels da máquina e manda a transferência com motivo 1. No fim, o agente escolhe a pasta
+de destino pelo ponto: se a janela embaixo (`WindowFromPoint`, `GetAncestor(GA_ROOT)`) for uma pasta aberta no
+Explorador (classe `CabinetWClass`), a pasta dela (achada pela lista `IShellWindows`, comparando `HWND` e lendo
+`LocationURL`, convertida com `PathCreateFromUrlW`); se for a Área de Trabalho (`Progman` ou `WorkerW`) ou qualquer
+outra coisa, a Área de Trabalho do usuário (`SHGetKnownFolderPath(FOLDERID_Desktop)`). Move os itens para lá
+(`MoveFileExW`, e, se já existir um com o mesmo nome, `nome (2).ext`, `nome (3).ext`…) e responde TRANSF_RESULTADO
+com o nome da pasta. O viewer mostra "3 arquivos copiados para a Área de Trabalho da máquina".
+
+**Arrastar da máquina para o PC** (soltar fora da janela da sessão): fica para a versão 2. Na versão 1, da máquina
+para o PC é por copiar e colar.
+
+**Limpeza.** As pastas temporárias de transferências terminadas são apagadas quando a sessão fecha (as do colar,
+quando a área de transferência muda de novo) e, ao iniciar, as que tiverem mais de 24 horas.
+
 **Fluxo da tela.** O viewer manda PEDIR_TELA (inteira na primeira vez) e só pede de novo depois de desenhar a
 resposta: é isso que segura o ritmo numa rede lenta. Ao receber PEDIR_TELA com 0, o agente captura até achar mudança
 (no máximo 10 capturas por segundo) ou até passar 1 s, e responde TELA (com 0 retângulos se nada mudou). Com 1,
@@ -201,8 +263,10 @@ O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas
 ## Agente: como roda
 
 - `BCFViewerAgente.exe` sem argumentos: roda escondido (programa de janela sem janela, `-mwindows`), instância única
-  (mutex `Local\BCFViewerAgente`), prioridade `BELOW_NORMAL_PRIORITY_CLASS`. Parado, só espera em `select` (sem
-  gastar processador) e não guarda imagens; as telas só existem durante a sessão.
+  (mutex `Local\BCFViewerAgente`), prioridade `BELOW_NORMAL_PRIORITY_CLASS`. Duas linhas de execução: a principal,
+  com a janela só de mensagens da área de transferência e o laço de mensagens; e a de rede, que espera em `select`
+  (TCP e UDP) sem gastar processador. Parado, não guarda imagens; as telas só existem durante a sessão. A área de
+  transferência só é vigiada e mandada enquanto há uma sessão.
 - `--definir-senha`: pede a senha duas vezes no console (sem mostrar o que se digita; se a entrada não for um
   console, lê duas linhas da entrada padrão, para os testes), exige 8 caracteres, grava `senha.dat`. Sai com 0 se
   gravou.
@@ -226,5 +290,7 @@ O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas
   distorcer (`StretchDIBits` com `HALFTONE`). Mouse e teclado vão para a máquina quando a janela está em foco.
   Menus: **Máquina** (Enviar Ctrl+Alt+Del, Atualizar a tela, Desconectar) e **Ver** (Ajustar à janela / Tamanho
   real com barras de rolagem, Só ver — sem mandar mouse e teclado).
+- Área de transferência compartilhada com cada sessão aberta (texto e arquivos, nos dois sentidos) e arquivos soltos
+  na janela da sessão vão para a máquina (seção 6).
 - Mensagens em português para cada situação e erro (senha incorreta, ocupada, muitas tentativas, sem senha
   definida, versão diferente, fora da rede interna, não conectou, a conexão caiu).
