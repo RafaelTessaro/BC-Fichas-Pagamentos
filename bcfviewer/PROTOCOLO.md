@@ -33,7 +33,8 @@ Linux para os testes de unidade). Código de terceiros em `terceiros/` (Monocyph
 A senha é **própria do BCF Viewer** (não é a senha técnica do BC Fichas). Mínimo de 8 caracteres. É definida na
 instalação do agente (`BCFViewerAgente.exe --definir-senha`) e pode ser trocada rodando o mesmo comando de novo.
 
-O agente não guarda a senha: guarda a **chave da senha** `K` no arquivo `senha.dat`, na pasta do executável:
+O agente não guarda a senha: guarda a **chave da senha** `K` no arquivo `dados\senha.dat`, na pasta do executável
+(a instalação deixa a pasta `dados` só para Administradores e SISTEMA, e os arquivos novos herdam isso):
 
 | Campo | Bytes | Valor |
 | --- | --- | --- |
@@ -64,7 +65,7 @@ O BCF Viewer conecta e manda **OLÁ** (54 bytes):
 | `e_v`: chave pública X25519 efêmera do viewer | 32 |
 | `n_v`: aleatório | 16 |
 
-O agente responde **DESAFIO** (75 a 138 bytes):
+O agente responde **DESAFIO** (79 a 142 bytes):
 
 | Campo | Bytes |
 | --- | --- |
@@ -177,7 +178,7 @@ pastas aparecem como item próprio (flag pasta, tamanho 0) antes dos arquivos de
 
 **Uma transferência.** Quem manda envia TRANSF_INICIO, depois, para cada item na ordem, TRANSF_ITEM seguido de
 TRANSF_DADOS que somam exatamente o tamanho do item (nenhum para pasta ou arquivo vazio), e por fim TRANSF_FIM. Quem
-recebe grava numa pasta temporária própria (`%TEMP%\BCFViewer\<id>\`), confere quantidade, tamanhos e total (diferente
+recebe grava numa pasta temporária própria (`%TEMP%\BCFViewer\<sessão>-<id>\`, com um número de sessão único no processo), confere quantidade, tamanhos e total (diferente
 = cancela), confere espaço livre no disco antes (`GetDiskFreeSpaceExW`, com folga de 100 MB) e responde
 TRANSF_RESULTADO. Qualquer lado pode mandar TRANSF_CANCELAR; quem recebe apaga o que gravou. Uma transferência por
 sentido de cada vez. As mensagens de tela, mouse e teclado continuam entre os pedaços (os pedaços de 256 KiB não
@@ -271,14 +272,15 @@ O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas
   console, lê duas linhas da entrada padrão, para os testes), exige 8 caracteres, grava `senha.dat`. Sai com 0 se
   gravou.
 - `--teste`: como sem argumentos, mas no console, escrevendo o que acontece na saída padrão (para os testes).
-- Registro curto em `agente.log` na pasta do executável (até 256 KB; passou disso, recomeça): início, conexões
+- Registro curto em `dados\agente.log` (até 256 KB; passou disso, recomeça): início, conexões
   (endereço), entradas, senhas erradas, fim de sessão. Nunca a senha nem chaves.
 - Ciente de DPI (manifesto `dpiAware` = `true/pm`), para capturar e posicionar o mouse em pixels de verdade.
 - Captura: `BitBlt` da tela (`GetDC(NULL)`) para uma `CreateDIBSection` de 32 bits de cima para baixo, sem
   `CAPTUREBLT`. Se a captura falhar (tela de bloqueio, UAC), não manda mudanças e tenta de novo na próxima.
 - Instalação (scripts de `instalar/`): pasta `C:\BCFViewer`, tarefa agendada "BCF Viewer Agente" ao entrar no Windows
   (qualquer usuário, `S-1-5-32-545`, privilégios mais altos), regra do firewall do Windows só para o
-  `BCFViewerAgente.exe` e só para `localsubnet`, `senha.dat` legível só por Administradores e SISTEMA.
+  `BCFViewerAgente.exe` e só para `localsubnet`, pasta `dados` (com o `senha.dat` e o log) só para Administradores e
+  SISTEMA. O usuário do tablet tem de ser administrador (a tarefa roda com o token elevado dele).
 
 ## Viewer: como roda
 
