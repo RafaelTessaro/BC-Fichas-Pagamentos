@@ -124,8 +124,9 @@ static void barra_partes(sessao_v *sv)
 
 static void titulo_atualizar(sessao_v *sv)
 {
-    wchar_t t[200];
-    formatar(t, 200, L"%ls (%ls) — BCF Viewer", sv->nome, sv->endereco);
+    wchar_t t[200], m[120];
+    maquina_rotulo(m, 120, sv->nome, sv->endereco);
+    formatar(t, 200, L"%ls — BCF Viewer", m);
     if (sv->ui.janela)
         SetWindowTextW(sv->ui.janela, t);
 }
@@ -766,12 +767,14 @@ static void soltar_arquivos(sessao_v *sv, HDROP h)
 
 static void tentar_com_senha(sessao_v *sv, const wchar_t *aviso);
 
+/* A pessoa clicou em Reconectar. */
 static void reconectar(sessao_v *sv)
 {
     wchar_t t[200];
     if (sv->linha_leitora || sv->fechando)
         return;
-    if (k_existe(sv->ip)) {
+    sv->ui.senha_auto = 0;   /* a pessoa pediu: a senha pode voltar a ser pedida sozinha uma vez */
+    if (k_tentar(sv->ip)) {
         if (sessao_conectar(sv, NULL, 0, 0) == BCF_OK) {
             formatar(t, 200, L"Reconectando a %ls…", sv->nome);
             aviso_mostrar(sv, t, 0);
@@ -790,7 +793,7 @@ static void tentar_com_senha(sessao_v *sv, const wchar_t *aviso)
     char *s8 = NULL;
     size_t n8 = 0;
     int lembrar = 0, ok;
-    formatar(maquina, 120, L"%ls (%ls)", sv->nome, sv->endereco);
+    maquina_rotulo(maquina, 120, sv->nome, sv->endereco);
     sv->ocupada++;
     ok = pedir_senha(u->janela ? u->janela : g_janela, maquina, aviso, &s8, &n8, &lembrar);
     sv->ocupada--;
@@ -805,7 +808,7 @@ static void tentar_com_senha(sessao_v *sv, const wchar_t *aviso)
             }
             return;
         }
-        mensagem8(u->janela ? u->janela : g_janela, BCF_TEXTO_NAO_CONECTOU, MB_ICONWARNING);
+        mensagem(u->janela ? u->janela : g_janela, TEXTO_SEM_LINHA, MB_ICONERROR);   /* CreateThread falhou */
     } else if (ok && s8) {
         crypto_wipe(s8, n8);   /* digitou, mas a sessão já estava fechando */
         free(s8);
@@ -832,7 +835,7 @@ static HMENU menu_criar(void)
             DestroyMenu(ver);
         return NULL;
     }
-    AppendMenuW(maq, MF_STRING, IDM_CAD, L"Enviar Ctrl+Alt+Del");
+    AppendMenuW(maq, MF_STRING, IDM_CAD, L"Abrir o Gerenciador de Tarefas da máquina");
     AppendMenuW(maq, MF_STRING, IDM_ATUALIZAR, L"Atualizar a tela");
     AppendMenuW(maq, MF_SEPARATOR, 0, NULL);
     AppendMenuW(maq, MF_STRING, IDM_CANCELAR_ENVIO, L"Cancelar a cópia de arquivos");
@@ -914,6 +917,7 @@ static void conectou(sessao_v *sv, const evento_v *e)
     u->tem_enviado = 0;
     u->roda_resto = 0;
     u->pedir_inteira = 0;
+    u->senha_auto = 0;
     principal_situacao(L"");
     if (!u->janela) {
         if (janela_criar(sv, e->largura, e->altura) != 0) {
@@ -929,8 +933,10 @@ static void conectou(sessao_v *sv, const evento_v *e)
     if (u->sem_entrada)
         sessao_janela_texto(sv, L"Esta máquina só permite ver a tela (sem mouse e teclado).");
     else
-        sessao_janela_texto(sv, L"Dica: arraste arquivos para esta janela para copiá-los para a Área de Trabalho "
-                                L"da máquina.");
+        sessao_janela_texto(sv, L"Dica: Ctrl+C e Ctrl+V copiam texto e arquivos entre o PC e a máquina; arquivos "
+                                L"arrastados para cá vão para a pasta embaixo do mouse.");
+    /* O que já estava copiado no PC vai para a máquina, como se tivesse acabado de ser copiado. */
+    area_sessao_conectou(sv);
 }
 
 static void envio_fim(sessao_v *sv, const evento_v *e)
@@ -1016,12 +1022,20 @@ static void tratar_fim(sessao_v *sv, const evento_v *e)
         return;
     }
     /* A tentativa de conectar falhou. */
-    if (e->pedir_senha) {
-        tentar_com_senha(sv, L"A senha desta máquina foi trocada. Digite a senha nova.");
+    if (e->pedir_senha == 1) {
+        /* Tentou com uma K lembrada que não serve para esta máquina (sal que ainda não tinha visto): pede a senha
+         * como se a pessoa tivesse acabado de clicar em Conectar. Não volta a acontecer na tentativa seguinte, que
+         * já vai com a senha digitada. */
+        tentar_com_senha(sv, NULL);
         return;
     }
-    if (e->codigo == BCF_ERRO_SENHA) {
-        tentar_com_senha(sv, L"Senha incorreta. Tente de novo.");
+    if ((e->pedir_senha || e->codigo == BCF_ERRO_SENHA) && u->senha_auto < 1) {
+        /* A janela da senha volta sozinha só uma vez seguida: um agente falso (ou alguém no meio) que responde
+         * FE FF FF FF, ou que muda o sal, não faz ela voltar sem fim (cada senha digitada daria a ele mais um ENTRAR
+         * para testar senhas fora da rede). Depois disso, só quando a pessoa pedir (Conectar ou Reconectar). */
+        u->senha_auto++;
+        tentar_com_senha(sv, e->pedir_senha ? L"A senha desta máquina foi trocada. Digite a senha nova."
+                                            : L"Senha incorreta. Tente de novo.");
         return;
     }
     if (u->janela) {
@@ -1029,7 +1043,9 @@ static void tratar_fim(sessao_v *sv, const evento_v *e)
                  e->texto ? e->texto : L"Não foi possível conectar à máquina");
         aviso_mostrar(sv, t, 1);
     } else {
-        formatar(t, 400, L"Não foi possível conectar a %ls (%ls).\n\n%ls", sv->nome, sv->endereco,
+        wchar_t maquina[120];
+        maquina_rotulo(maquina, 120, sv->nome, sv->endereco);
+        formatar(t, 400, L"Não foi possível conectar a %ls.\n\n%ls", maquina,
                  e->texto ? e->texto : L"Não foi possível conectar à máquina");
         sv->ocupada++;
         mensagem(g_janela, t, MB_ICONWARNING);
@@ -1208,6 +1224,11 @@ static LRESULT CALLBACK sessao_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         fonte_aplicar(h, u->fonte);
         barra_partes(sv);
         DragAcceptFiles(u->vista, TRUE);
+        /* Aberto como administrador, o Windows (UIPI) barra as mensagens do arrastar vindas do Explorador, que não é
+         * elevado: deixa passar só estas (0x0049 = WM_COPYGLOBALDATA). Sem efeito (e sem erro) fora disso. */
+        ChangeWindowMessageFilterEx(u->vista, WM_DROPFILES, MSGFLT_ALLOW, NULL);
+        ChangeWindowMessageFilterEx(u->vista, WM_COPYDATA, MSGFLT_ALLOW, NULL);
+        ChangeWindowMessageFilterEx(u->vista, 0x0049, MSGFLT_ALLOW, NULL);
         layout(sv);
         vista_ajustar(sv);
         return 0;
@@ -1245,9 +1266,15 @@ static LRESULT CALLBACK sessao_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             comando(sv, LOWORD(wp));
         return 0;
     case WM_CLOSE:
-        if (sv && sv->ui.andam.env_ativo
-            && !perguntar(h, L"Uma cópia de arquivos para a máquina ainda está em andamento. Desconectar mesmo assim?"))
-            return 0;
+        if (sv) {
+            const wchar_t *pergunta = NULL;
+            if (area_colando_de(sv))
+                pergunta = L"Os arquivos desta máquina ainda estão sendo copiados para o PC. Desconectar mesmo assim?";
+            else if (sv->ui.andam.env_ativo)
+                pergunta = L"Uma cópia de arquivos para a máquina ainda está em andamento. Desconectar mesmo assim?";
+            if (pergunta && !perguntar(h, pergunta))
+                return 0;
+        }
         DestroyWindow(h);
         return 0;
     case WM_DESTROY:

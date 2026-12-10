@@ -1,11 +1,16 @@
 /*
  * rede.c - linha de execução da rede do agente (PROTOCOLO.md: sessão TCP, procura UDP, tela, mouse e teclado,
- * seção 6 do lado do agente).
+ * seção 6 do lado do agente) e as linhas curtas do aperto de mão.
  *
- * Espera sempre em select (rede_esperar): parado, só a escuta TCP, o UDP da procura e o soquete de acordar, sem
- * tempo limite (não gasta processador). Com sessão, também o soquete da sessão, com o tempo até a próxima captura
- * (no máximo 10 por segundo enquanto há PEDIR_TELA esperando) ou até os 60 s sem mensagens.
+ * A linha da rede espera sempre em select (rede_esperar): parada, só a escuta TCP, o UDP da procura e o soquete de
+ * acordar, sem tempo limite (não gasta processador). Com sessão, também o soquete da sessão, com o tempo até a
+ * próxima captura (enquanto há PEDIR_TELA esperando: a cada 100 ms, ou a cada 250 ms com a tela parada há 2 s) ou
+ * até os 20 s sem mensagens. Ela nunca fala com uma conexão nova: aceita e passa para uma linha curta do aperto de
+ * mão (OLÁ, DESAFIO, ENTRAR; até 10 s), e assim continua respondendo à procura e à sessão enquanto isso.
  * Só esta linha manda quadros da sessão; a principal pede pela fila (fila.c).
+ *
+ * Uma sessão por vez: g_ha_sessao vai de 0 a 1 só por InterlockedCompareExchange, na linha do aperto de mão, depois
+ * do ENTRAR certo e antes do BEM-VINDO (quem perde a disputa fecha); volta a 0 no fim da sessão, nesta linha.
  */
 #include "agente.h"
 
@@ -18,32 +23,40 @@
 #include "../comum/senha.h"
 #include "../comum/sessao.h"
 #include "../comum/tela.h"
+#include "../terceiros/monocypher/monocypher.h"
 
 #define TEMPO_APERTO_MS      5000u    /* aperto de mão: tempo máximo sem progresso */
 #define TEMPO_SESSAO_MS      15000u   /* sessão: tempo máximo sem progresso ao mandar ou receber um quadro */
 #define PRAZO_ENTRADA_MS     10000u   /* aperto de mão + entrada */
-#define SESSAO_OCIOSA_MS     60000u   /* sem nenhuma mensagem do PC: fecha */
-#define CAPTURA_INTERVALO_MS 100u     /* no máximo 10 capturas por segundo */
+#define SESSAO_OCIOSA_MS     20000u   /* sem mensagem do PC (que pede tela ao menos 1 vez por segundo): fecha */
+#define CAPTURA_INTERVALO_MS 100u     /* tela mudando: no máximo 10 capturas por segundo */
+#define CAPTURA_PARADA_MS    250u     /* tela parada (sem mudança, mouse nem tecla) há TELA_PARADA_MS: 4 por segundo */
+#define TELA_PARADA_MS       2000u
 #define TELA_ESPERA_MS       1000u    /* PEDIR_TELA 0: responde em até 1 s (vazia se nada mudou) */
-#define OCUPADAS_MAX         4        /* conexões "ocupada" sendo respondidas ao mesmo tempo */
+#define APERTOS_MAX          4        /* apertos de mão ao mesmo tempo (e só 1 por endereço) */
+#define APERTO_PILHA         (128u * 1024u)  /* pilha reservada de cada linha do aperto de mão */
 #define REABRIR_MS           10000u   /* porta que não abriu: tenta de novo */
+
+#define AVISO_TELA_SUMIU  "Tela bloqueada ou pergunta do Windows (UAC): use o UltraVNC"
+#define AVISO_TELA_VOLTOU "A tela da máquina voltou a aparecer"
 
 /* Estado da sessão (uma por vez; só esta linha mexe). */
 typedef struct sessao_agente {
     sessao s;
-    rede_canal canal;
-    bcf_io io;
+    rede_canal canal;               /* s.io.ctx = &canal */
     SOCKET c;
     uint32_t ip;
     uint32_t num;                   /* número da sessão no processo */
-    uint64_t ultimo;                /* hora da última mensagem do PC */
+    uint64_t ultimo;                /* hora da última mensagem do PC (ou da última TELA que acabou de sair) */
     const char *motivo;             /* por que a sessão acabou (registro) */
     /* tela */
     tela_estado te;
     captura cap;
     int pedido;                     /* há PEDIR_TELA esperando resposta */
-    int captura_falhando;
-    uint64_t pedido_desde, proxima_captura;
+    int captura_falhando;           /* a última captura falhou (e o PC já recebeu o AVISO) */
+    uint64_t pedido_desde;
+    uint64_t ultima_captura;        /* hora da última tentativa de captura */
+    uint64_t ultima_mudanca;        /* hora da última mudança na tela, MOUSE ou TECLA */
     /* mouse e teclado */
     entrada ent;
     /* arquivos */
@@ -61,11 +74,15 @@ typedef struct sessao_agente {
 
 static sessao_agente S;
 static SOCKET g_escuta = INVALID_SOCKET, g_udp = INVALID_SOCKET;
-static tentativas g_tentativas;
-static volatile LONG g_ocupadas;
-static volatile LONG g_ha_sessao;
+static volatile LONG g_ha_sessao;   /* 1 = há uma sessão (ou uma acabou de entrar e vai começar) */
 static uint32_t g_ultima_sessao;
 static uint64_t g_reabrir_em;
+
+/* Sob g_trava (linha da rede e linhas do aperto de mão): tentativas erradas e endereços com aperto em andamento. */
+static CRITICAL_SECTION g_trava;
+static tentativas g_tentativas;
+static uint32_t g_apertos[APERTOS_MAX];
+static int g_n_apertos;
 
 /* ======================== Portas e procura ======================== */
 
@@ -121,67 +138,184 @@ static void fechar_com_calma(SOCKET c)
     rede_fechar(c);
 }
 
-/* ======================== Conexão enquanto há sessão: "ocupada" ======================== */
+/* ======================== Aperto de mão (linhas curtas) ======================== */
 
-typedef struct ocupada {
-    SOCKET c;
-    uint32_t ip;
-} ocupada;
-
-/* Linha curta: lê o OLÁ (até 10 s) e responde situação 4 (ou 3, versão diferente) sem atrasar a sessão ativa. */
-static DWORD WINAPI atender_ocupada(void *p)
+void conexao_liberar(conexao *cx)
 {
-    ocupada o = *(ocupada *)p;
-    sessao s;
-    rede_canal canal;
-    bcf_io io;
-    char end[ENDERECO_TEXTO_MAX];
-    int r;
-    free(p);
-    memset(&s, 0, sizeof(s));
-    endereco_texto(o.ip, end);
-    rede_canal_preparar(&canal, o.c, TEMPO_APERTO_MS, &io);
-    rede_canal_prazo(&canal, PRAZO_ENTRADA_MS);
-    r = sessao_agente_ler_ola(&s, &io);
-    if (r == BCF_OK || r == BCF_ERRO_VERSAO) {
-        int situacao = r == BCF_ERRO_VERSAO ? SITUACAO_VERSAO : SITUACAO_OCUPADA;
-        sessao_agente_responder(&s, situacao, NULL, g_nome_maquina);
-        registro("Conexão de %s recusada: %s", end, bcf_texto_situacao(situacao));
+    if (!cx)
+        return;
+    sessao_limpar(&cx->s);
+    rede_fechar(cx->c);
+    crypto_wipe(cx, sizeof(*cx));
+    free(cx);
+}
+
+/* O aperto de mão deste endereço acabou: libera o lugar dele. */
+static void aperto_acabou(uint32_t ip)
+{
+    EnterCriticalSection(&g_trava);
+    for (int i = 0; i < g_n_apertos; i++) {
+        if (g_apertos[i] == ip) {
+            g_apertos[i] = g_apertos[--g_n_apertos];
+            break;
+        }
     }
-    sessao_limpar(&s);
-    fechar_com_calma(o.c);
-    InterlockedDecrement(&g_ocupadas);
+    LeaveCriticalSection(&g_trava);
+}
+
+/*
+ * Situação a responder ao OLÁ. Com SITUACAO_PODE_ENTRAR, *sd tem a senha (apague depois) e a falha JÁ FOI CONTADA
+ * (na hora *hora), na mesma trava que conferiu o bloqueio: desfaça só se a entrada der certo. Assim, várias
+ * conexões em paralelo nunca têm mais chances do que o limite de tentativas deixa.
+ */
+static int decidir(int versao_outra, senha_dados *sd, uint64_t *hora)
+{
+    int situacao, tem_senha;
+    if (versao_outra)
+        return SITUACAO_VERSAO;
+    if (g_ha_sessao)
+        return SITUACAO_OCUPADA;
+    tem_senha = senha_ler(g_caminho_senha, sd) == BCF_OK;  /* relida a cada conexão */
+    EnterCriticalSection(&g_trava);
+    *hora = rede_agora_ms();
+    if (tentativas_bloqueado(&g_tentativas, *hora)) {
+        situacao = SITUACAO_TENTATIVAS;
+    } else if (!tem_senha) {
+        situacao = SITUACAO_SEM_SENHA;
+    } else {
+        tentativas_falhou(&g_tentativas, *hora);
+        situacao = SITUACAO_PODE_ENTRAR;
+    }
+    LeaveCriticalSection(&g_trava);
+    if (situacao != SITUACAO_PODE_ENTRAR)
+        senha_apagar(sd);
+    return situacao;
+}
+
+/* Linha curta de uma conexão nova: OLÁ, DESAFIO e ENTRAR (até 10 s). Entrou: passa a conexão à linha da rede. */
+static DWORD WINAPI aperto_linha(void *p)
+{
+    conexao *cx = p;
+    senha_dados sd;
+    char end[ENDERECO_TEXTO_MAX];
+    uint32_t ip = cx->ip;
+    uint64_t hora = 0;
+    item_fila *it;
+    int r, situacao;
+
+    memset(&sd, 0, sizeof(sd));
+    endereco_texto(ip, end);
+    rede_canal_preparar(&cx->canal, cx->c, TEMPO_APERTO_MS, &cx->io);
+    rede_canal_prazo(&cx->canal, PRAZO_ENTRADA_MS);
+
+    r = sessao_agente_ler_ola(&cx->s, &cx->io);
+    if (r != BCF_OK && r != BCF_ERRO_VERSAO) {
+        registro("Conexão de %s fechada: não mandou um OLÁ válido", end);
+        goto fechar;
+    }
+    situacao = decidir(r == BCF_ERRO_VERSAO, &sd, &hora);
+    r = sessao_agente_responder(&cx->s, situacao, situacao == SITUACAO_PODE_ENTRAR ? &sd : NULL, g_nome_maquina);
+    senha_apagar(&sd);
+    if (situacao != SITUACAO_PODE_ENTRAR) {
+        registro("Conexão de %s recusada: %s", end, bcf_texto_situacao(situacao));
+        goto fechar_calma;
+    }
+    if (r != BCF_OK) {
+        registro("Conexão de %s fechada no DESAFIO (%s): conta como senha errada", end, bcf_texto_erro(r));
+        goto fechar;
+    }
+
+    r = sessao_agente_conferir_entrada(&cx->s);
+    if (r == BCF_ERRO_SENHA) {
+        registro("Senha errada de %s", end);
+        Sleep(1000);  /* espera 1 s antes de responder (PROTOCOLO.md, Entrada) */
+        sessao_agente_recusar(&cx->s);
+        goto fechar_calma;
+    }
+    if (r != BCF_OK) {
+        registro("Conexão de %s fechada durante a entrada (%s): conta como senha errada", end, bcf_texto_erro(r));
+        goto fechar;
+    }
+
+    /* Senha certa: a falha contada em decidir() não vale. */
+    EnterCriticalSection(&g_trava);
+    tentativas_desfazer(&g_tentativas, hora);
+    LeaveCriticalSection(&g_trava);
+    /* Uma sessão por vez: a disputa é aqui, antes do BEM-VINDO; quem perde (outra entrou no mesmo instante) fecha. */
+    if (g_parar) {
+        registro("Conexão de %s fechada: o agente vai fechar", end);
+        goto fechar;
+    }
+    if (InterlockedCompareExchange(&g_ha_sessao, 1, 0) != 0) {
+        registro("Conexão de %s fechada: outra sessão começou no mesmo instante", end);
+        goto fechar;
+    }
+    it = item_novo(R_SESSAO, 0);
+    if (!it) {
+        InterlockedExchange(&g_ha_sessao, 0);
+        registro("Conexão de %s fechada: faltou memória", end);
+        goto fechar;
+    }
+    rede_canal_prazo(&cx->canal, 0);
+    cx->canal.tempo_ms = TEMPO_SESSAO_MS;
+    it->conexao = cx;
+    aperto_acabou(ip);
+    fila_para_rede(it);  /* daqui em diante a conexão (soquete e chaves) é da linha da rede */
+    return 0;
+
+fechar_calma:
+    sessao_limpar(&cx->s);
+    fechar_com_calma(cx->c);
+    cx->c = INVALID_SOCKET;
+fechar:
+    conexao_liberar(cx);
+    aperto_acabou(ip);
     return 0;
 }
 
-static void aceitar_ocupada(void)
+/* Conexão TCP nova (com ou sem sessão): vai para uma linha curta do aperto de mão. Fora da rede interna, com 4
+ * apertos em andamento ou já com um deste endereço: fecha na hora (sem registro, que uma enxurrada não o encha). */
+static void aceitar(void)
 {
     uint32_t ip = 0;
     uint16_t porta = 0;
-    ocupada *o = NULL;
+    conexao *cx;
     HANDLE h;
+    int livre;
     SOCKET c = rede_aceitar(g_escuta, &ip, &porta);
     if (c == INVALID_SOCKET)
         return;
     if (!endereco_interno(ip)) {
+        char end[ENDERECO_TEXTO_MAX];
+        endereco_texto(ip, end);
+        registro("Conexão de %s fechada: fora da rede interna", end);
         rede_fechar(c);
         return;
     }
-    if (InterlockedIncrement(&g_ocupadas) > OCUPADAS_MAX || (o = malloc(sizeof(*o))) == NULL) {
-        InterlockedDecrement(&g_ocupadas);
+    EnterCriticalSection(&g_trava);
+    livre = g_n_apertos < APERTOS_MAX;
+    for (int i = 0; livre && i < g_n_apertos; i++)
+        livre = g_apertos[i] != ip;
+    if (livre)
+        g_apertos[g_n_apertos++] = ip;
+    LeaveCriticalSection(&g_trava);
+    if (!livre) {
         rede_fechar(c);
         return;
     }
-    o->c = c;
-    o->ip = ip;
-    h = CreateThread(NULL, 64 * 1024, atender_ocupada, o, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    if (!h) {
-        free(o);
-        rede_fechar(c);
-        InterlockedDecrement(&g_ocupadas);
-        return;
+    cx = calloc(1, sizeof(*cx));
+    if (cx) {
+        cx->c = c;
+        cx->ip = ip;
+        h = CreateThread(NULL, APERTO_PILHA, aperto_linha, cx, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+        if (h) {
+            CloseHandle(h);
+            return;
+        }
+        free(cx);
     }
-    CloseHandle(h);
+    rede_fechar(c);
+    aperto_acabou(ip);
 }
 
 /* ======================== Sessão: mandar ======================== */
@@ -378,6 +512,7 @@ static int receber_mensagem(void)
         if (msg_mouse_ler(t, n, &m) != BCF_OK)
             return protocolo();
         entrada_mouse(&S.ent, &m);
+        S.ultima_mudanca = S.ultimo;  /* a tela deve mudar: volta a capturar a cada 100 ms */
         return 0;
     }
     case MSG_TECLA: {
@@ -385,10 +520,12 @@ static int receber_mensagem(void)
         if (msg_tecla_ler(t, n, &k) != BCF_OK)
             return protocolo();
         entrada_tecla(&S.ent, &k);
+        S.ultima_mudanca = S.ultimo;
         return 0;
     }
     case MSG_CTRL_ALT_DEL:
-        entrada_sas();
+        entrada_gerenciador();  /* abre o Gerenciador de Tarefas (SendSAS não funciona fora de um serviço) */
+        S.ultima_mudanca = S.ultimo;
         return 0;
     case MSG_TCHAU:
         S.motivo = "o PC desconectou";
@@ -461,35 +598,62 @@ static int receber_mensagem(void)
 
 /* ======================== Sessão: tela ======================== */
 
+/* Hora da próxima captura: 100 ms depois da última, ou 250 ms com a tela parada (sem mudança, MOUSE nem TECLA) há
+ * 2 s, para a tela parada não custar 10 capturas por segundo. */
+static uint64_t proxima_captura(uint64_t agora)
+{
+    uint32_t intervalo = agora - S.ultima_mudanca >= TELA_PARADA_MS ? CAPTURA_PARADA_MS : CAPTURA_INTERVALO_MS;
+    return S.ultima_captura + intervalo;
+}
+
+static int mandar_aviso(const char *texto)
+{
+    uint8_t q[QUADRO_CABECALHO + MSG_AVISO_MAX];
+    return enviar(q, msg_aviso_montar(q + QUADRO_CABECALHO, texto));
+}
+
 static int tela_tentar(void)
 {
     uint64_t agora = rede_agora_ms();
     uint8_t *q;
     size_t nq;
     int r;
-    if (agora < S.proxima_captura)
+    if (agora < proxima_captura(agora))
         return 0;
-    S.proxima_captura = agora + CAPTURA_INTERVALO_MS;
+    S.ultima_captura = agora;
     r = captura_fazer(&S.cap);
     if (r == BCF_OK) {
         int nr = tela_comparar(&S.te, S.cap.bits, S.cap.largura, S.cap.altura);
         if (S.captura_falhando) {
             S.captura_falhando = 0;
             registro("Captura da tela voltou a funcionar");
+            if (mandar_aviso(AVISO_TELA_VOLTOU) != 0)
+                return -1;
         }
+        if (nr > 0)
+            S.ultima_mudanca = agora;
         if (nr == 0 && agora - S.pedido_desde < TELA_ESPERA_MS)
-            return 0;  /* nada mudou ainda: tenta de novo daqui a 100 ms */
+            return 0;  /* nada mudou ainda: tenta de novo na próxima captura */
         if (nr >= 0) {
             r = tela_codificar_retangulos(&S.te, S.cap.bits, TELA_LIMITE_PADRAO, &q, &nq, NULL);
             if (r == BCF_OK) {
                 S.pedido = 0;
-                return enviar(q, nq);
+                if (enviar(q, nq) != 0)
+                    return -1;
+                /* Uma TELA grande numa rede lenta pode levar segundos para sair, e o PC só pede a próxima depois de
+                 * recebê-la: o tempo sem mensagens dele conta a partir daqui. */
+                S.ultimo = rede_agora_ms();
+                return 0;
             }
         }
         registro("Tela: faltou memória para comparar ou codificar");
     } else if (!S.captura_falhando) {
+        /* Tela de bloqueio ou pergunta do UAC (área de trabalho segura): o PC ficaria com a imagem parada sem saber
+         * por quê. Avisa uma vez; quando voltar, avisa de novo. */
         S.captura_falhando = 1;
         registro("Captura da tela falhou (tela de bloqueio ou UAC?): tentando de novo");
+        if (mandar_aviso(AVISO_TELA_SUMIU) != 0)
+            return -1;
     }
     /* Captura falhou: depois de 1 s responde TELA vazia (com o último tamanho), para o PC pedir de novo. */
     if (agora - S.pedido_desde >= TELA_ESPERA_MS) {
@@ -518,6 +682,7 @@ static int processar_fila_sessao(void)
     item_fila *it;
     int r = 0;
     while (r == 0 && (it = fila_rede_tirar()) != NULL) {
+        /* De outra sessão (inclusive um R_SESSAO, que não chega com sessão ativa: g_ha_sessao já era 1). */
         if (it->sessao != S.num) {
             descartar(it);
             continue;
@@ -565,11 +730,17 @@ static int processar_fila_sessao(void)
     return r;
 }
 
-static void processar_fila_parado(void)
+/* Sem sessão: descarta o que for de sessões passadas e devolve a conexão que acabou de entrar (R_SESSAO), se houver.
+ * O resto da fila fica para depois. */
+static item_fila *processar_fila_parado(void)
 {
     item_fila *it;
-    while ((it = fila_rede_tirar()) != NULL)
+    while ((it = fila_rede_tirar()) != NULL) {
+        if (it->tipo == R_SESSAO)
+            return it;
         descartar(it);
+    }
+    return NULL;
 }
 
 /* ======================== Sessão: laço ======================== */
@@ -581,7 +752,8 @@ static uint32_t calcular_espera(void)
     if (S.env_mais)
         return 0;  /* mandando arquivos: só olha se chegou algo e segue */
     if (S.pedido) {
-        uint32_t ate_captura = S.proxima_captura > agora ? (uint32_t)(S.proxima_captura - agora) : 0;
+        uint64_t prox = proxima_captura(agora);
+        uint32_t ate_captura = prox > agora ? (uint32_t)(prox - agora) : 0;
         if (ate_captura < espera)
             espera = ate_captura;
     }
@@ -610,18 +782,31 @@ static void sessao_encerrar(void)
     sessao_limpar(&S.s);
     rede_fechar(S.c);
     S.c = INVALID_SOCKET;
-    InterlockedExchange(&g_ha_sessao, 0);
     it = item_novo(P_ACABOU, S.num);
     fila_para_principal(it);
     registro("Fim da sessão %lu com %s: %s", (unsigned long)S.num, end, S.motivo ? S.motivo : "?");
+    /* Por último: a partir daqui uma linha do aperto de mão pode conquistar a sessão e mandar outro R_SESSAO, que
+     * esta linha pega já parada. */
+    InterlockedExchange(&g_ha_sessao, 0);
 }
 
-static void sessao_rodar(void)
+/* Sessão de uma conexão que entrou (vinda de uma linha do aperto de mão, com g_ha_sessao já em 1). Manda o
+ * BEM-VINDO, roda até acabar e fecha tudo. 'cx' é liberada aqui. */
+static void sessao_rodar(conexao *cx)
 {
     uint8_t q[QUADRO_CABECALHO + MSG_BEM_VINDO_MAX];
     msg_bem_vindo bv;
     char end[ENDERECO_TEXTO_MAX];
     item_fila *it;
+
+    memset(&S, 0, sizeof(S));
+    S.c = cx->c;
+    S.ip = cx->ip;
+    S.canal = cx->canal;
+    S.s = cx->s;                  /* chaves, contadores e o buffer (malloc) passam a ser de S */
+    S.s.io.ctx = &S.canal;        /* o canal mudou de lugar */
+    crypto_wipe(cx, sizeof(*cx));
+    free(cx);
 
     S.num = ++g_ultima_sessao;
     if (S.num == 0)
@@ -639,12 +824,11 @@ static void sessao_rodar(void)
     tela_tamanho(&bv.largura, &bv.altura);
     bv.flags = BEM_VINDO_ACEITA_ENTRADA;
     strcpy(bv.versao, AGENTE_VERSAO);
-    InterlockedExchange(&g_ha_sessao, 1);
     endereco_texto(S.ip, end);
     registro("Entrou: %s (sessão %lu, tela %ux%u)", end, (unsigned long)S.num, bv.largura, bv.altura);
     it = item_novo(P_COMECOU, S.num);
     fila_para_principal(it);
-    S.ultimo = rede_agora_ms();
+    S.ultimo = S.ultima_mudanca = rede_agora_ms();
     if (enviar(q, msg_bem_vindo_montar(q + QUADRO_CABECALHO, &bv)) != 0) {
         sessao_encerrar();
         return;
@@ -673,7 +857,7 @@ static void sessao_rodar(void)
         if (prontos[2])
             responder_procura();
         if (prontos[1])
-            aceitar_ocupada();
+            aceitar();  /* uma linha do aperto de mão responde "ocupada" */
         if (prontos[0] && receber_mensagem() != 0)
             break;
         if (S.pedido && tela_tentar() != 0)
@@ -682,75 +866,11 @@ static void sessao_rodar(void)
             break;
         listas_arrumar();
         if (rede_agora_ms() - S.ultimo > SESSAO_OCIOSA_MS) {
-            S.motivo = "60 s sem mensagens do PC";
+            S.motivo = "20 s sem mensagens do PC";
             break;
         }
     }
     sessao_encerrar();
-}
-
-/* ======================== Conexão nova (sem sessão) ======================== */
-
-static void atender_conexao(SOCKET c, uint32_t ip)
-{
-    senha_dados sd;
-    char end[ENDERECO_TEXTO_MAX];
-    int r, situacao;
-
-    memset(&S, 0, sizeof(S));
-    S.c = c;
-    S.ip = ip;
-    endereco_texto(ip, end);
-    registro("Conexão de %s", end);
-    rede_canal_preparar(&S.canal, c, TEMPO_APERTO_MS, &S.io);
-    rede_canal_prazo(&S.canal, PRAZO_ENTRADA_MS);
-
-    r = sessao_agente_ler_ola(&S.s, &S.io);
-    if (r != BCF_OK && r != BCF_ERRO_VERSAO) {
-        registro("Conexão de %s fechada: não mandou um OLÁ válido", end);
-        goto fechar;
-    }
-    memset(&sd, 0, sizeof(sd));
-    if (r == BCF_ERRO_VERSAO)
-        situacao = SITUACAO_VERSAO;
-    else if (tentativas_bloqueado(&g_tentativas, rede_agora_ms()))
-        situacao = SITUACAO_TENTATIVAS;
-    else if (senha_ler(g_caminho_senha, &sd) != BCF_OK)  /* relida a cada conexão */
-        situacao = SITUACAO_SEM_SENHA;
-    else
-        situacao = SITUACAO_PODE_ENTRAR;
-    r = sessao_agente_responder(&S.s, situacao, situacao == SITUACAO_PODE_ENTRAR ? &sd : NULL, g_nome_maquina);
-    senha_apagar(&sd);
-    if (r != BCF_OK || situacao != SITUACAO_PODE_ENTRAR) {
-        if (situacao != SITUACAO_PODE_ENTRAR)
-            registro("Conexão de %s recusada: %s", end, bcf_texto_situacao(situacao));
-        goto fechar_calma;
-    }
-
-    r = sessao_agente_conferir_entrada(&S.s);
-    if (r == BCF_ERRO_SENHA) {
-        tentativas_falhou(&g_tentativas, rede_agora_ms());
-        registro("Senha errada de %s", end);
-        Sleep(1000);  /* espera 1 s antes de responder (PROTOCOLO.md, Entrada) */
-        sessao_agente_recusar(&S.s);
-        goto fechar_calma;
-    }
-    if (r != BCF_OK) {
-        registro("Conexão de %s fechada durante a entrada: %s", end, bcf_texto_erro(r));
-        goto fechar;
-    }
-    rede_canal_prazo(&S.canal, 0);
-    S.canal.tempo_ms = TEMPO_SESSAO_MS;
-    sessao_rodar();  /* fecha tudo no fim */
-    return;
-
-fechar_calma:
-    sessao_limpar(&S.s);
-    fechar_com_calma(c);
-    return;
-fechar:
-    sessao_limpar(&S.s);
-    rede_fechar(c);
 }
 
 /* ======================== Linha da rede ======================== */
@@ -758,9 +878,11 @@ fechar:
 DWORD WINAPI rede_linha(void *parametro)
 {
     uint16_t base = 0;
+    item_fila *it;
     (void)parametro;
+    InitializeCriticalSection(&g_trava);  /* antes de qualquer linha do aperto de mão; nunca é apagada */
     tentativas_iniciar(&g_tentativas);
-    /* Números de sessão começam num ponto aleatório: as pastas %TEMP%\BCFViewer\<sessão>-<id> de uma execução
+    /* Números de sessão começam num ponto aleatório: as pastas <pasta do agente>\temp\<sessão>-<id> de uma execução
      * anterior (ainda no CF_HDROP de algum colar) quase nunca coincidem. */
     if (aleatorio(&base, sizeof(base)) != BCF_OK)
         base = (uint16_t)GetTickCount();
@@ -771,6 +893,7 @@ DWORD WINAPI rede_linha(void *parametro)
         SOCKET socks[3];
         int prontos[3], r;
         uint32_t espera = INFINITE;
+        item_fila *nova;
         socks[0] = g_escuta;
         socks[1] = g_udp;
         socks[2] = fila_acorda_soquete();
@@ -790,27 +913,23 @@ DWORD WINAPI rede_linha(void *parametro)
         }
         if (prontos[2])
             fila_acorda_drenar();
-        processar_fila_parado();
+        nova = processar_fila_parado();
         if (prontos[1])
             responder_procura();
-        if (prontos[0]) {
-            uint32_t ip = 0;
-            uint16_t porta = 0;
-            SOCKET c = rede_aceitar(g_escuta, &ip, &porta);
-            if (c != INVALID_SOCKET) {
-                if (endereco_interno(ip)) {
-                    atender_conexao(c, ip);
-                } else {
-                    char end[ENDERECO_TEXTO_MAX];
-                    endereco_texto(ip, end);
-                    registro("Conexão de %s fechada: fora da rede interna", end);
-                    rede_fechar(c);
-                }
-            }
+        if (prontos[0])
+            aceitar();
+        if (nova) {
+            conexao *cx = nova->conexao;
+            nova->conexao = NULL;
+            item_liberar(nova);
+            sessao_rodar(cx);  /* volta quando a sessão acabar */
         }
         if ((g_escuta == INVALID_SOCKET || g_udp == INVALID_SOCKET) && rede_agora_ms() >= g_reabrir_em)
             abrir_portas();
     }
+    /* Fechando: o que sobrou na fila (inclusive uma conexão que acabou de entrar) é descartado. */
+    while ((it = fila_rede_tirar()) != NULL)
+        descartar(it);
     rede_fechar(g_escuta);
     rede_fechar(g_udp);
     g_escuta = g_udp = INVALID_SOCKET;

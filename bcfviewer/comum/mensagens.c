@@ -600,10 +600,13 @@ const char *bcf_texto_situacao(int situacao)
 {
     switch (situacao) {
     case SITUACAO_PODE_ENTRAR: return "Pode entrar";
-    case SITUACAO_SEM_SENHA: return "A máquina ainda não tem senha do BCF Viewer definida";
+    case SITUACAO_SEM_SENHA: return "A máquina ainda não tem a senha do BCF Viewer: rode o trocar-senha.cmd nela";
     case SITUACAO_TENTATIVAS: return "Muitas tentativas erradas: espere 5 minutos e tente de novo";
-    case SITUACAO_VERSAO: return "A máquina tem outra versão do BCF Viewer";
-    case SITUACAO_OCUPADA: return "A máquina já está sendo acessada";
+    case SITUACAO_VERSAO:
+        return "A máquina tem outra versão do BCF Viewer: use o programa do PC do mesmo pacote do agente";
+    case SITUACAO_OCUPADA:
+        return "A máquina já está sendo acessada por outro PC. Se foi a sua conexão que caiu agora, espere meio "
+               "minuto e tente de novo";
     default: return "Situação desconhecida";
     }
 }

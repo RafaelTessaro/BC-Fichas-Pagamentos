@@ -25,6 +25,7 @@
 
 HWND g_janela;
 volatile LONG g_parar;
+wchar_t g_pasta_programa[CAMINHO_PROGRAMA_MAX];
 wchar_t g_caminho_senha[CAMINHO_PROGRAMA_MAX];
 char g_nome_maquina[BCF_TEXTO_MAX * 4 + 1];
 
@@ -174,9 +175,11 @@ static int definir_senha(void)
         return 1;
     }
     red = redirecionado(g_entrada);
-    escrever("BCF Viewer Agente: definir a senha de acesso (pelo menos 8 caracteres).\r\n");
-    if (!red)
+    escrever("BCF Viewer Agente: escolha a senha do BCF Viewer (pelo menos 8 caracteres).\r\n");
+    if (!red) {
+        escrever("O que você digita NÃO aparece na tela: digite e aperte Enter.\r\n");
         escrever("Senha nova: ");
+    }
     if ((red ? ler_linha_arquivo(s1, sizeof(s1), &n1) : ler_linha_console(s1, sizeof(s1), &n1)) != 0) {
         escrever("Não foi possível ler a senha. Nada foi gravado.\r\n");
         goto fim;
@@ -319,7 +322,7 @@ static int ajuda(void)
     return 2;
 }
 
-/* <pasta do exe>\dados, dados\senha.dat e dados\agente.log. 0 = certo. */
+/* <pasta do exe>, <pasta do exe>\dados, dados\senha.dat e dados\agente.log. 0 = certo. */
 static int preparar_caminhos(void)
 {
     wchar_t exe[1024];
@@ -333,6 +336,7 @@ static int preparar_caminhos(void)
     exe[n - 1] = 0;
     if (wcslen(exe) + 24 >= CAMINHO_PROGRAMA_MAX)
         return -1;
+    wcscpy(g_pasta_programa, exe);
     wcscpy(g_pasta_dados, exe);
     wcscat(g_pasta_dados, L"\\dados");
     wcscpy(g_caminho_senha, g_pasta_dados);

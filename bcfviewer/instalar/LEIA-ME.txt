@@ -14,24 +14,38 @@ Este pacote é a parte que fica NA MÁQUINA DE FICHAS (o "agente"). No PC vai o 
 
 INSTALAR (faça no tablet principal, antes de tirar a imagem para os outros)
 ---------------------------------------------------------------------------
+0. Se o tablet estiver no modo caixa, saia dele antes (no BC Fichas: Menu > Sair do programa; a área de trabalho
+   abre em uns 15 segundos).
 1. Tire tudo do ZIP (botão direito no ZIP > Extrair tudo) e copie a pasta para o tablet.
 2. Entre no Windows com o usuário do caixa (o que entra sozinho). Ele tem que ser ADMINISTRADOR
    (Configurações > Contas > Sua conta tem que dizer "Administrador").
-3. Abra o instalar.cmd e toque em Sim na pergunta do Windows.
-4. Uma janela preta pede a senha do BCF Viewer duas vezes (pelo menos 8 caracteres; o que você digita não
-   aparece). Use a MESMA senha em todas as máquinas e guarde-a num lugar seguro.
+3. Abra o instalar.cmd e toque em Sim na pergunta do Windows. Se aparecer "O Windows protegeu o computador",
+   toque em "Mais informações" e depois em "Executar assim mesmo" (o BCF Viewer não tem assinatura digital; é
+   normal).
+4. Uma janela preta pede a senha do BCF Viewer duas vezes (pelo menos 8 caracteres). O que você digita NÃO aparece
+   na tela: digite e aperte Enter. Use um teclado (USB ou pelo UltraVNC) ou o teclado da tela (ícone de teclado na
+   barra de tarefas). Use a MESMA senha em todas as máquinas, de preferência longa (uma frase), e guarde-a num
+   lugar seguro.
 5. No fim aparece o endereço desta máquina na rede (por exemplo 192.168.1.10). Pronto: o agente já está ligado e
    abre sozinho toda vez que o Windows entrar, também no modo caixa.
 
-Se o Windows mostrar um aviso do firewall, permita para "Redes privadas". O instalador já libera o agente só para
-a rede local.
+O instalador já libera o agente no firewall do Windows só para a rede local. Se mesmo assim aparecer um aviso do
+firewall, marque as duas opções (Redes privadas e Redes públicas) e clique em Permitir acesso: o agente só fala com
+a rede local de qualquer jeito.
 
 
 TABLETS CLONADOS POR IMAGEM
 ---------------------------
-Instale no tablet principal e tire a imagem: os outros já saem com o agente e a mesma senha. No PC, cada máquina
-aparece com o nome do Windows dela e o endereço; se todas tiverem o mesmo nome do Windows, diferencie pelo
-endereço (ou mude o nome do computador em cada uma, em Configurações > Sistema > Sobre).
+Instale no tablet principal e tire a imagem: os outros já saem com o agente e a mesma senha (e o PC pede a senha
+uma vez só para todos eles). No PC, cada máquina aparece com o nome do Windows dela e o endereço; se todas tiverem o
+mesmo nome do Windows, diferencie pelo endereço (ou mude o nome em cada uma: Configurações > Sistema > Sobre >
+Renomear este PC, e reinicie; no modo caixa, saia dele antes).
+
+
+ATUALIZAR O AGENTE
+------------------
+Baixe o pacote novo, tire do ZIP e abra o instalar.cmd dele na máquina. Ele troca o programa e pede a senha de novo:
+digite a mesma de sempre.
 
 
 TROCAR A SENHA
@@ -47,11 +61,14 @@ e o BC Fichas não são mexidos.
 
 O QUE O BCF VIEWER AINDA NÃO FAZ
 --------------------------------
-- Não mostra a tela de bloqueio do Windows nem as perguntas de "Deseja permitir..." (UAC). Para isso, use o
-  UltraVNC.
+- Não mostra a tela de bloqueio do Windows nem as perguntas de "Deseja permitir..." (UAC): o PC avisa "Tela
+  bloqueada ou pergunta do Windows (UAC): use o UltraVNC".
+- Não manda o Ctrl+Alt+Del de verdade (o Windows só aceita isso de serviços do sistema). No lugar dele, o menu
+  Máquina do PC tem "Abrir o Gerenciador de Tarefas da máquina", que é o que se precisa quando o BC Fichas trava.
 - Arrastar um arquivo da máquina para fora da janela, até o PC: por enquanto, copie na máquina (Ctrl+C) e cole no
   PC (Ctrl+V).
-- "Enviar Ctrl+Alt+Del" só funciona se o Windows deixar (no UltraVNC também é preciso liberar).
+- Copiar e colar imagens (só texto e arquivos); texto com mais de 1 MB também não vai.
+- Avisar no tablet que alguém está conectado: quem está na máquina não vê nenhum sinal.
 
 
 SE ALGO DER ERRADO
@@ -59,4 +76,5 @@ SE ALGO DER ERRADO
 - O PC não acha a máquina: confira se os dois estão na mesma rede (mesmo Wi-Fi) e se a máquina está ligada.
   Tente digitar o endereço da máquina no PC.
 - "Senha incorreta": confira a senha; depois de 5 senhas erradas em 5 minutos a máquina recusa por 5 minutos.
+- "Já está sendo acessada": outro PC está conectado. Se foi a sua conexão que caiu, espere meio minuto.
 - O registro do que o agente fez fica em C:\BCFViewer\dados\agente.log (só administrador abre).

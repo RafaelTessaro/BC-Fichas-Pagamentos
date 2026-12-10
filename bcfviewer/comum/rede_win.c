@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "aleatorio.h"
 #include "enderecos.h"
 
 #ifndef SIO_UDP_CONNRESET
@@ -300,6 +301,9 @@ int rede_udp_receber(SOCKET s, void *dados, size_t max, size_t *n, uint32_t *ip,
     return 1;
 }
 
+typedef ULONG(WINAPI *fn_placas)(ULONG familia, ULONG flags, PVOID reservado, PIP_ADAPTER_ADDRESSES placas,
+                                  PULONG tam);
+
 int rede_broadcasts(uint32_t *lista, int max)
 {
     ULONG tam = 16384;
@@ -307,14 +311,23 @@ int rede_broadcasts(uint32_t *lista, int max)
     ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     ULONG r = ERROR_BUFFER_OVERFLOW;
     int n = 0;
+    /* GetAdaptersAddresses de <system32>\iphlpapi.dll (não é KnownDLL: importada do jeito normal, uma iphlpapi.dll
+     * posta ao lado do .exe seria carregada no lugar). Carregada só durante a procura. */
+    HMODULE m = dll_do_sistema(L"iphlpapi.dll");
+    void *f = m ? (void *)GetProcAddress(m, "GetAdaptersAddresses") : NULL;
+    fn_placas obter = (fn_placas)f;
+    if (!obter) {
+        if (m)
+            FreeLibrary(m);
+        return 0;
+    }
 
     for (int tentativa = 0; tentativa < 3 && r == ERROR_BUFFER_OVERFLOW; tentativa++) {
         free(placas);
         placas = malloc(tam);
-        if (!placas)
-            return 0;
-        r = GetAdaptersAddresses(AF_INET, flags, NULL, placas, &tam);
+        r = placas ? obter(AF_INET, flags, NULL, placas, &tam) : ERROR_NOT_ENOUGH_MEMORY;
     }
+    FreeLibrary(m);
     if (r != NO_ERROR) {
         free(placas);
         return 0;

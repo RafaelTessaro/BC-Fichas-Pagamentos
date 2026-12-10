@@ -11,7 +11,9 @@
  *     (MsgWaitForMultipleObjects) e mostrando "Copiando arquivos de <máquina>…" com Cancelar, até 10 minutos, e
  *     entrega o CF_HDROP com os itens de primeiro nível da pasta temporária %TEMP%\BCFViewer\<sessão>-<id>\;
  *   - recebe os avisos das linhas de rede (WM_BCF_SESSAO) e passa para sessao_processar.
- * Texto vindo de uma máquina também é repassado às outras sessões abertas (copiar numa máquina e colar na outra).
+ * O que vem de uma máquina (texto ou arquivos) fica só no PC: não é repassado às outras sessões abertas, nem pelas
+ * de outra instância do BCF Viewer aberta no mesmo PC (o dono da área é uma janela desta classe). Quando uma sessão
+ * entra, recebe o que já estava copiado no PC, como se tivesse acabado de ser copiado.
  */
 #include "viewer.h"
 
@@ -75,6 +77,7 @@ static int g_pend = PEND_NADA;
 static uint32_t g_pend_sessao, g_pend_geracao;
 static wchar_t *g_pend_texto = NULL;
 static int g_pend_ler = 0;          /* a área do PC mudou e não deu para ler */
+static DWORD g_seq_lida = 0;        /* GetClipboardSequenceNumber do último conteúdo lido e mandado às sessões */
 
 /* Pastas de colares que já saíram da área de transferência: o Explorador pode ainda estar copiando delas. */
 static struct {
@@ -131,6 +134,19 @@ static void tentar_depois(void)
     SetTimer(g_area, TIMER_AREA, 300, NULL);
 }
 
+/* 1 se quem escreveu por último na área de transferência foi um BCF Viewer: este (eco do que veio de uma máquina)
+ * ou outra instância aberta no mesmo PC (ler a oferta sob demanda dela dispararia a cópia sem ninguém colar). */
+static int dono_bcf(void)
+{
+    HWND d = GetClipboardOwner();
+    wchar_t classe[32];
+    if (!d)
+        return 0;
+    if (d == g_area)
+        return 1;
+    return GetClassNameW(d, classe, 32) > 0 && wcscmp(classe, CLASSE_AREA) == 0;
+}
+
 static int ha_sessao_conectada(void)
 {
     for (sessao_v *sv = g_sessoes; sv; sv = sv->prox)
@@ -146,8 +162,8 @@ static void texto_para_sessoes(const wchar_t *texto)
             sessao_janela_texto(sv, texto);
 }
 
-/* Manda AREA_TEXTO (UTF-8) para as sessões abertas, menos 'exceto'. */
-static void mandar_texto(const char *t8, size_t n, const sessao_v *exceto)
+/* Manda AREA_TEXTO (UTF-8) para as sessões abertas (so == NULL) ou só para 'so'. */
+static void mandar_texto(const char *t8, size_t n, sessao_v *so)
 {
     uint8_t *m;
     size_t tam;
@@ -158,19 +174,9 @@ static void mandar_texto(const char *t8, size_t n, const sessao_v *exceto)
         return;
     tam = msg_area_texto_montar(m, t8, n);
     for (sessao_v *sv = g_sessoes; tam && sv; sv = sv->prox)
-        if (sv != exceto && sv->estado == EST_CONECTADO && !sv->fechando)
+        if ((!so || sv == so) && sv->estado == EST_CONECTADO && !sv->fechando)
             sessao_mandar(sv, m, tam);
     free(m);
-}
-
-static void mandar_texto16(const wchar_t *texto, const sessao_v *exceto)
-{
-    size_t n8 = 0;
-    char *t8 = utf16_para_utf8(texto, wcslen(texto), &n8);
-    if (t8) {
-        mandar_texto(t8, n8, exceto);
-        free(t8);
-    }
 }
 
 /* ======================== Do PC para as máquinas ======================== */
@@ -223,9 +229,35 @@ static void mandar_arquivos(wchar_t **caminhos, uint32_t n)
     }
 }
 
-/* Lê a área de transferência (já aberta) e manda o que houver. Fecha a área. */
-static void ler_e_mandar(void)
+/* Manda a lista atual (a mesma geração que as outras sessões já receberam) só para a sessão sv. */
+static void lista_para_sessao(sessao_v *sv)
 {
+    lista_pc *l;
+    uint8_t *q = NULL;
+    size_t nq = 0;
+    EnterCriticalSection(&g_trava_lista);
+    l = lista_pegar(g_lista);
+    LeaveCriticalSection(&g_trava_lista);
+    if (!l)
+        return;   /* os arquivos copiados não puderam ir (demais, nomes): já foi avisado quando foram copiados */
+    if (msg_area_arquivos_montar(l->geracao, l->itens, l->n, &q, &nq) == BCF_OK) {
+        sessao_mandar(sv, q + QUADRO_CABECALHO, nq);
+        free(q);
+        sessao_janela_texto(sv, L"Arquivos copiados no PC: cole na máquina (Ctrl+V) para copiá-los para lá.");
+    }
+    lista_soltar(l);
+}
+
+/* Lê a área de transferência (já aberta) e manda o que houver para todas as sessões abertas (so == NULL) ou só para
+ * 'so', que acabou de entrar (o conteúdo é o mesmo que as outras já receberam). Fecha a área. */
+static void ler_e_mandar(sessao_v *so)
+{
+    g_seq_lida = GetClipboardSequenceNumber();
+    if (IsClipboardFormatAvailable(CF_HDROP) && so) {
+        CloseClipboard();
+        lista_para_sessao(so);
+        return;
+    }
     if (IsClipboardFormatAvailable(CF_HDROP)) {
         HDROP h = (HDROP)GetClipboardData(CF_HDROP);
         UINT n = h ? DragQueryFileW(h, 0xFFFFFFFF, NULL, 0) : 0, lidos = 0;
@@ -258,7 +290,7 @@ static void ler_e_mandar(void)
         }
         CloseClipboard();
         if (t8) {
-            mandar_texto(t8, n8, NULL);
+            mandar_texto(t8, n8, so);
             free(t8);
         }
         return;
@@ -268,8 +300,8 @@ static void ler_e_mandar(void)
 
 static void area_mudou(void)
 {
-    if (GetClipboardOwner() == g_area)
-        return;   /* fomos nós que escrevemos (eco) */
+    if (dono_bcf())
+        return;   /* veio de uma máquina (eco nosso ou outra instância): fica só no PC */
     if (!ha_sessao_conectada())
         return;
     if (g_renderizando || !abrir_area()) {
@@ -278,7 +310,23 @@ static void area_mudou(void)
         return;
     }
     g_pend_ler = 0;
-    ler_e_mandar();
+    ler_e_mandar(NULL);
+}
+
+void area_sessao_conectou(sessao_v *sv)
+{
+    if (dono_bcf())
+        return;   /* o que está na área veio de uma máquina: fica só no PC */
+    if (g_renderizando || GetClipboardSequenceNumber() != g_seq_lida) {
+        area_mudou();   /* conteúdo que nenhuma sessão recebeu ainda: vai para todas, como uma mudança */
+        return;
+    }
+    if (!abrir_area()) {
+        g_pend_ler = 1;   /* daqui a pouco vai para todas (o mesmo conteúdo de novo, sem mal) */
+        tentar_depois();
+        return;
+    }
+    ler_e_mandar(sv);
 }
 
 lista_pc *area_lista_da_geracao(uint32_t g)
@@ -378,7 +426,7 @@ void area_texto_recebido(sessao_v *sv, const wchar_t *texto)
     }
     if (g_pend == PEND_TEXTO || g_pend == PEND_OFERTA)
         pendente_limpar();   /* o mais novo venceu */
-    mandar_texto16(texto, sv);   /* repassa para as outras máquinas abertas */
+    /* Fica só no PC: o texto de uma máquina não vai para as outras máquinas abertas. */
 }
 
 void area_arquivos_recebidos(sessao_v *sv, uint32_t geracao, uint32_t quantidade, uint64_t total)
@@ -424,7 +472,6 @@ static void pendencias(void)
         return;
     if (g_pend == PEND_TEXTO && g_pend_texto) {
         if (escrever_texto(g_pend_texto)) {
-            mandar_texto16(g_pend_texto, sessao_achar(g_pend_sessao));
             pendente_limpar();
         } else {
             tentar_depois();
@@ -623,7 +670,19 @@ void area_sessao_acabou(sessao_v *sv)
         return;   /* o fim do colar cuida da pasta dele; o resto sai ao fechar o programa */
     if (g_pend == PEND_OFERTA && g_pend_sessao == sv->id)
         pendente_limpar();
+    /* Oferta desta máquina que ninguém colou: sem a sessão, colar não traria nada. Sai da área de transferência
+     * (WM_DESTROYCLIPBOARD -> area_perdeu esquece a oferta). */
+    if (g_oferta.ativa && !g_oferta.entregue && g_oferta.sessao_id == sv->id && !g_renderizando
+        && GetClipboardOwner() == g_area && abrir_area()) {
+        EmptyClipboard();
+        CloseClipboard();
+    }
     pastas_limpar(LIMPAR_SESSAO, sv->numero, area_pasta_em_uso());
+}
+
+int area_colando_de(const sessao_v *sv)
+{
+    return g_renderizando && g_render.sessao_id == sv->id;
 }
 
 /* ======================== Janela ======================== */

@@ -24,6 +24,10 @@
 #endif
 
 #define COLAR_TEMPO_MS (10u * 60u * 1000u)  /* espera máxima dos arquivos de um colar */
+#define DESCARTE_MS    (2u * 60u * 1000u)   /* pasta de colar que saiu da área de transferência: apaga depois disso */
+#define TIMER_DESCARTE 1                    /* a cada 30 s, enquanto houver pasta esperando para ser apagada */
+
+#define AVISO_NOMES "Nenhum arquivo copiado pode ir: os nomes não são aceitos"
 
 static uint32_t g_sessao;            /* sessão ativa (0 = nenhuma) */
 static int g_vigiando;               /* AddClipboardFormatListener ligado */
@@ -31,6 +35,7 @@ static uint32_t g_geracao;           /* última geração de AREA_ARQUIVOS manda
 static int g_geracao_pronta;
 static int g_oferta;                 /* há um CF_HDROP sob demanda do PC na área de transferência */
 static int g_oferta_renderizada;
+static int g_texto_do_pc;            /* a área de transferência tem texto que veio do PC (sai no fim da sessão) */
 static uint32_t g_oferta_geracao;
 static int g_em_render;              /* dentro de WM_RENDERFORMAT, esperando a rede */
 static int g_mudou_pendente;         /* mudou a área de transferência durante o colar */
@@ -38,10 +43,11 @@ static int g_na_fila;                /* processando a fila (contra reentrada pel
 static int g_com;                    /* 0 = COM ainda não iniciado; 1 = iniciado; -1 = falhou */
 static UINT g_cf_efeito;             /* formato "Preferred DropEffect" */
 
-/* Pastas temporárias de colares entregues: ficam enquanto o CF_HDROP delas estiver na área de transferência. */
+/* Pastas temporárias de colares entregues: ficam enquanto o CF_HDROP delas estiver na área de transferência e mais
+ * 2 minutos depois de sair (o Explorador pode ainda estar copiando delas). */
 typedef struct pasta_colar {
     wchar_t *caminho;
-    int apagar;
+    uint64_t saiu;                   /* 0 = ainda na área de transferência; senão GetTickCount64 de quando saiu */
 } pasta_colar;
 static pasta_colar *g_pastas;
 static int g_n_pastas, g_cap_pastas;
@@ -96,22 +102,28 @@ static void pastas_guardar(wchar_t *caminho)
         g_cap_pastas = cap;
     }
     g_pastas[g_n_pastas].caminho = caminho;
-    g_pastas[g_n_pastas].apagar = 0;
+    g_pastas[g_n_pastas].saiu = 0;
     g_n_pastas++;
 }
 
-static void pastas_limpar_marcadas(void)
+/* Apaga as pastas que saíram da área de transferência há 2 minutos ou mais. O timer para quando não sobra nenhuma
+ * esperando. */
+static void pastas_limpar_vencidas(void)
 {
-    int j = 0;
+    uint64_t agora = GetTickCount64();
+    int j = 0, esperando = 0;
     for (int i = 0; i < g_n_pastas; i++) {
-        if (g_pastas[i].apagar) {
+        if (g_pastas[i].saiu && agora - g_pastas[i].saiu >= DESCARTE_MS) {
             apagar_arvore(g_pastas[i].caminho);
             free(g_pastas[i].caminho);
         } else {
+            esperando += g_pastas[i].saiu != 0;
             g_pastas[j++] = g_pastas[i];
         }
     }
     g_n_pastas = j;
+    if (!esperando)
+        KillTimer(g_janela, TIMER_DESCARTE);
 }
 
 /* ======================== Mandar para o PC ======================== */
@@ -174,6 +186,26 @@ static void mandar_texto(void)
         fila_para_rede(it);
 }
 
+/* A cópia nova não pode ir (demais, nomes recusados, faltou memória): manda AREA_ARQUIVOS com quantidade 0 numa
+ * geração nova. O PC tira a oferta anterior da área de transferência dele, e a linha da rede esquece a lista antiga
+ * (um PEDIR_ARQUIVOS dela recebe TRANSF_CANCELAR). Senão o PC continuaria colando a cópia de antes. */
+static void mandar_lista_vazia(void)
+{
+    uint8_t *q = NULL;
+    size_t nq = 0;
+    item_fila *it;
+    if (msg_area_arquivos_montar(proxima_geracao(), NULL, 0, &q, &nq) != BCF_OK)
+        return;
+    it = item_novo(R_LISTA, g_sessao);
+    if (!it) {
+        free(q);
+        return;
+    }
+    it->dados = q;
+    it->n = nq;
+    fila_para_rede(it);
+}
+
 static void mandar_arquivos(void)
 {
     HDROP h;
@@ -208,11 +240,14 @@ static void mandar_arquivos(void)
     CloseClipboard();
     if (erro == BCF_ERRO_LIMITE) {
         registro("Arquivos copiados: mais de 10 000 itens, não foram oferecidos ao PC");
+        mandar_lista_vazia();
         mandar_aviso(BCF_TEXTO_ARQUIVOS_DEMAIS);
         return;
     }
-    if (!topo)
+    if (!topo) {
+        mandar_lista_vazia();
         return;
+    }
     /* Abre as pastas por dentro (pode demorar um pouco em pastas grandes). */
     l = lista_montar(topo, k, &erro);
     for (uint32_t i = 0; i < k; i++)
@@ -220,16 +255,23 @@ static void mandar_arquivos(void)
     free(topo);
     if (erro == BCF_ERRO_LIMITE) {
         registro("Arquivos copiados: mais de 10 000 itens ou de 4 GiB, não foram oferecidos ao PC");
+        mandar_lista_vazia();
         mandar_aviso(BCF_TEXTO_ARQUIVOS_DEMAIS);
         return;
     }
     if (!l || l->n == 0) {
+        if (l)
+            registro("Arquivos copiados: nenhum com nome que dê para mandar, nada foi oferecido ao PC");
+        mandar_lista_vazia();
+        if (l)
+            mandar_aviso(AVISO_NOMES);
         lista_liberar(l);
         return;
     }
     l->geracao = proxima_geracao();
     r = msg_area_arquivos_montar(l->geracao, l->itens, l->n, &q, &nq);
     if (r != BCF_OK) {
+        mandar_lista_vazia();
         if (r == BCF_ERRO_LIMITE)
             mandar_aviso(BCF_TEXTO_ARQUIVOS_DEMAIS);
         lista_liberar(l);
@@ -239,6 +281,7 @@ static void mandar_arquivos(void)
     if (!it) {
         free(q);
         lista_liberar(l);
+        mandar_lista_vazia();
         return;
     }
     registro("Arquivos copiados na máquina e oferecidos ao PC: %lu item(ns), %lu KB (geração %lu)",
@@ -295,9 +338,11 @@ static void por_texto(const uint8_t *s, size_t n)
         registro("Texto do PC: a área de transferência está ocupada por outro programa");
         return;
     }
-    EmptyClipboard();
+    EmptyClipboard();  /* se a área era nossa, chega WM_DESTROYCLIPBOARD agora (g_texto_do_pc = 0) */
     if (!SetClipboardData(CF_UNICODETEXT, h))
         GlobalFree(h);
+    else
+        g_texto_do_pc = 1;
     CloseClipboard();
 }
 
@@ -525,16 +570,24 @@ static void renderizar_tudo(void)
     g_oferta = 0;
 }
 
-/* WM_DESTROYCLIPBOARD: o que era nosso saiu da área de transferência. As pastas dos colares entregues já podem ir
- * (depois, fora desta mensagem, para não segurar quem esvaziou). */
+/* WM_DESTROYCLIPBOARD: o que era nosso saiu da área de transferência. As pastas dos colares entregues vão embora
+ * daqui a 2 minutos (o Explorador pode ainda estar copiando delas: um colar grande continua depois que a área de
+ * transferência muda). */
 static void area_destruida(void)
 {
+    uint64_t agora = GetTickCount64();
+    int marcou = 0;
+    g_texto_do_pc = 0;
     g_oferta = 0;
     g_oferta_renderizada = 0;
-    for (int i = 0; i < g_n_pastas; i++)
-        g_pastas[i].apagar = 1;
-    if (g_n_pastas)
-        PostMessageW(g_janela, WM_APP_LIMPAR, 0, 0);
+    for (int i = 0; i < g_n_pastas; i++) {
+        if (!g_pastas[i].saiu) {
+            g_pastas[i].saiu = agora;
+            marcou = 1;
+        }
+    }
+    if (marcou)
+        SetTimer(g_janela, TIMER_DESCARTE, 30000, NULL);
 }
 
 /* ======================== Soltar: pasta de destino ======================== */
@@ -687,12 +740,14 @@ static void sessao_acabou(uint32_t sessao)
     g_vigiando = 0;
     g_sessao = 0;
     g_mudou_pendente = 0;
-    /* Oferta do PC ainda sob demanda: sem sessão não dá mais para atender, então sai da área de transferência. */
-    if (g_oferta && !g_oferta_renderizada && GetClipboardOwner() == g_janela && abrir_area()) {
+    /* Oferta do PC ainda sob demanda (sem sessão não dá mais para atender) ou texto que veio do PC (não fica na
+     * máquina depois que o técnico sai): sai da área de transferência. */
+    if (((g_oferta && !g_oferta_renderizada) || g_texto_do_pc) && GetClipboardOwner() == g_janela && abrir_area()) {
         EmptyClipboard();
         CloseClipboard();
     }
     g_oferta = 0;
+    g_texto_do_pc = 0;
     /* Pastas temporárias desta sessão, menos as dos colares que ainda estão na área de transferência. */
     manter = g_n_pastas ? malloc((size_t)g_n_pastas * sizeof(*manter)) : NULL;
     for (int i = 0; manter && i < g_n_pastas; i++)
@@ -755,8 +810,9 @@ LRESULT CALLBACK area_janela(HWND janela, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_FILA:
         processar_fila();
         return 0;
-    case WM_APP_LIMPAR:
-        pastas_limpar_marcadas();
+    case WM_TIMER:
+        if (wp == TIMER_DESCARTE)
+            pastas_limpar_vencidas();
         return 0;
     case WM_CLOSE:
         DestroyWindow(janela);
@@ -772,9 +828,9 @@ LRESULT CALLBACK area_janela(HWND janela, UINT msg, WPARAM wp, LPARAM lp)
 
 void area_terminar(void)
 {
-    pastas_limpar_marcadas();
+    pastas_limpar_vencidas();
     /* As outras pastas de colar continuam: o CF_HDROP entregue fica na área de transferência depois que o agente
-     * fecha. Vão embora na limpeza de 24 horas. */
+     * fecha, ou saiu dela há menos de 2 minutos. Vão embora na limpeza de 24 horas. */
     for (int i = 0; i < g_n_pastas; i++)
         free(g_pastas[i].caminho);
     free(g_pastas);

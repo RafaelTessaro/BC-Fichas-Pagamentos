@@ -9,7 +9,8 @@
  *
  * Senha: nunca vai para disco, log ou rede. A senha digitada vira UTF-8 só para calcular K (na linha leitora) e é
  * apagada com crypto_wipe logo depois. Se a pessoa marcar "Lembrar a senha enquanto o BCF Viewer estiver aberto",
- * guardamos K (não a senha) em memória, por (endereço, sal); tudo é apagado ao sair.
+ * guardamos K (não a senha) em memória, procurada só pelo sal (máquinas clonadas: a senha é pedida uma vez só);
+ * tudo é apagado ao sair.
  */
 #include "viewer.h"
 
@@ -40,8 +41,8 @@
 #define REENVIO_MS      400u
 
 #define TEXTO_NENHUMA \
-    L"Nenhuma máquina encontrada. Confira se o PC está na mesma rede (Wi-Fi do evento) e se o agente está " \
-    L"instalado nas máquinas."
+    L"Nenhuma máquina encontrada. Confira se o PC e as máquinas estão na mesma rede (Wi-Fi do evento) e ligadas, " \
+    L"e clique em \"Procurar máquinas\". Ou digite o endereço da máquina aqui embaixo."
 
 HINSTANCE g_inst = NULL;
 HWND g_janela = NULL;
@@ -73,75 +74,115 @@ static int g_n_maquinas = 0;
 
 /* ======================== Chaves K lembradas ======================== */
 
-#define K_MAX 32
+#define K_MAX     32
+#define SAIS_MAX  MAQUINAS_MAX
 
+/* K lembradas, uma por sal. */
 static struct {
     int usada;
-    uint32_t ip;
     uint8_t sal[16];
     uint8_t k[32];
 } g_k[K_MAX];
+static int g_k_proxima = 0;          /* cheia: a próxima a ser trocada (em rodízio) */
+/* Último sal que cada endereço mandou no DESAFIO (público). */
+static struct {
+    uint32_t ip;
+    uint8_t sal[16];
+} g_sais[SAIS_MAX];
+static int g_n_sais = 0, g_sais_proximo = 0;
 static CRITICAL_SECTION g_trava_k;
 
-int k_procurar(uint32_t ip, const uint8_t sal[16], uint8_t k[32])
+/* Com a trava: índice da K deste sal ou -1. */
+static int k_achar(const uint8_t sal[16])
 {
-    int achou = 0;
-    EnterCriticalSection(&g_trava_k);
-    for (int i = 0; i < K_MAX && !achou; i++) {
-        if (g_k[i].usada && g_k[i].ip == ip && memcmp(g_k[i].sal, sal, 16) == 0) {
-            memcpy(k, g_k[i].k, 32);
-            achou = 1;
-        }
-    }
-    LeaveCriticalSection(&g_trava_k);
-    return achou;
+    for (int i = 0; i < K_MAX; i++)
+        if (g_k[i].usada && memcmp(g_k[i].sal, sal, 16) == 0)
+            return i;
+    return -1;
 }
 
-void k_guardar(uint32_t ip, const uint8_t sal[16], const uint8_t k[32])
+int k_procurar(const uint8_t sal[16], uint8_t k[32])
 {
-    int lugar = -1;
+    int i;
     EnterCriticalSection(&g_trava_k);
-    /* Uma K por endereço: com outro sal (senha trocada), a antiga já não serve. */
-    for (int i = 0; i < K_MAX && lugar < 0; i++)
-        if (g_k[i].usada && g_k[i].ip == ip)
-            lugar = i;
+    i = k_achar(sal);
+    if (i >= 0)
+        memcpy(k, g_k[i].k, 32);
+    LeaveCriticalSection(&g_trava_k);
+    return i >= 0;
+}
+
+void k_guardar(const uint8_t sal[16], const uint8_t k[32])
+{
+    int lugar;
+    EnterCriticalSection(&g_trava_k);
+    lugar = k_achar(sal);
     for (int i = 0; i < K_MAX && lugar < 0; i++)
         if (!g_k[i].usada)
             lugar = i;
-    if (lugar < 0)
-        lugar = 0;
+    if (lugar < 0) {
+        lugar = g_k_proxima;
+        g_k_proxima = (g_k_proxima + 1) % K_MAX;
+    }
     crypto_wipe(&g_k[lugar], sizeof(g_k[lugar]));
     g_k[lugar].usada = 1;
-    g_k[lugar].ip = ip;
     memcpy(g_k[lugar].sal, sal, 16);
     memcpy(g_k[lugar].k, k, 32);
     LeaveCriticalSection(&g_trava_k);
 }
 
-void k_esquecer(uint32_t ip, const uint8_t sal[16])
+void k_esquecer(const uint8_t sal[16])
 {
+    int i;
     EnterCriticalSection(&g_trava_k);
-    for (int i = 0; i < K_MAX; i++)
-        if (g_k[i].usada && g_k[i].ip == ip && memcmp(g_k[i].sal, sal, 16) == 0)
-            crypto_wipe(&g_k[i], sizeof(g_k[i]));
+    i = k_achar(sal);
+    if (i >= 0)
+        crypto_wipe(&g_k[i], sizeof(g_k[i]));
     LeaveCriticalSection(&g_trava_k);
 }
 
-int k_existe(uint32_t ip)
+int k_sal_visto(uint32_t ip, const uint8_t sal[16])
 {
-    int achou = 0;
+    int r = K_SAL_NOVO, i;
     EnterCriticalSection(&g_trava_k);
-    for (int i = 0; i < K_MAX; i++)
-        if (g_k[i].usada && g_k[i].ip == ip)
-            achou = 1;
+    for (i = 0; i < g_n_sais && g_sais[i].ip != ip; i++)
+        ;
+    if (i < g_n_sais) {
+        r = memcmp(g_sais[i].sal, sal, 16) == 0 ? K_SAL_IGUAL : K_SAL_TROCADO;
+    } else if (g_n_sais < SAIS_MAX) {
+        i = g_n_sais++;
+    } else {
+        i = g_sais_proximo;
+        g_sais_proximo = (g_sais_proximo + 1) % SAIS_MAX;
+    }
+    g_sais[i].ip = ip;
+    memcpy(g_sais[i].sal, sal, 16);
     LeaveCriticalSection(&g_trava_k);
-    return achou;
+    return r;
+}
+
+int k_tentar(uint32_t ip)
+{
+    int r = 0, i;
+    EnterCriticalSection(&g_trava_k);
+    for (i = 0; i < g_n_sais && g_sais[i].ip != ip; i++)
+        ;
+    if (i < g_n_sais) {
+        r = k_achar(g_sais[i].sal) >= 0;
+    } else {
+        for (int j = 0; j < K_MAX && !r; j++)
+            r = g_k[j].usada;
+    }
+    LeaveCriticalSection(&g_trava_k);
+    return r;
 }
 
 static void k_apagar_todas(void)
 {
     EnterCriticalSection(&g_trava_k);
     crypto_wipe(g_k, sizeof(g_k));
+    crypto_wipe(g_sais, sizeof(g_sais));
+    g_n_sais = 0;
     LeaveCriticalSection(&g_trava_k);
 }
 
@@ -289,7 +330,8 @@ static void fechamento_conferir(void)
         KillTimer(g_janela, TIMER_FECHAR);
 }
 
-static void conectar(uint32_t ip, uint16_t porta, const wchar_t *nome)
+/* em_uso: a última procura disse que a máquina já estava sendo acessada (pergunta antes de pedir a senha). */
+static void conectar(uint32_t ip, uint16_t porta, const wchar_t *nome, int em_uso)
 {
     sessao_v *sv;
     wchar_t maquina[120], t[200];
@@ -309,6 +351,10 @@ static void conectar(uint32_t ip, uint16_t porta, const wchar_t *nome)
             return;
         }
     }
+    if (em_uso
+        && !perguntar(g_janela, L"Esta máquina estava em uso por outro PC na última procura. "
+                                L"Tentar conectar mesmo assim?"))
+        return;
     sv = sessao_nova(ip, porta, nome);
     if (!sv) {
         mensagem(g_janela, L"Faltou memória.", MB_ICONERROR);
@@ -316,15 +362,15 @@ static void conectar(uint32_t ip, uint16_t porta, const wchar_t *nome)
     }
     sv->prox = g_sessoes;
     g_sessoes = sv;
-    formatar(t, 200, L"Conectando a %ls…", sv->nome);
-    if (k_existe(ip)) {
-        /* Há K lembrada para este endereço: tenta sem perguntar (se a senha da máquina mudou, pergunta depois). */
+    maquina_rotulo(maquina, 120, sv->nome, sv->endereco);
+    formatar(t, 200, L"Conectando a %ls…", maquina);
+    if (k_tentar(ip)) {
+        /* Há K lembrada que pode servir: tenta sem perguntar (se não servir, a senha é pedida depois). */
         if (sessao_conectar(sv, NULL, 0, 0) == BCF_OK) {
             principal_situacao(t);
             return;
         }
     } else {
-        formatar(maquina, 120, L"%ls (%ls)", sv->nome, sv->endereco);
         sv->ocupada++;
         if (pedir_senha(g_janela, maquina, NULL, &s8, &n8, &lembrar)) {
             sv->ocupada--;
@@ -338,7 +384,7 @@ static void conectar(uint32_t ip, uint16_t porta, const wchar_t *nome)
             return;
         }
     }
-    mensagem8(g_janela, BCF_TEXTO_NAO_CONECTOU, MB_ICONWARNING);
+    mensagem(g_janela, TEXTO_SEM_LINHA, MB_ICONERROR);   /* CreateThread falhou */
     sessao_talvez_liberar(sv);
 }
 
@@ -349,6 +395,7 @@ static void conectar_endereco(void)
     uint32_t ip;
     uint16_t porta = BCF_PORTA;
     const wchar_t *nome = NULL;
+    int em_uso = 0;
     GetWindowTextW(g_endereco, texto, 64);
     utf16_copiar(t8, sizeof(t8), texto);
     if (!t8[0]) {
@@ -373,9 +420,10 @@ static void conectar_endereco(void)
         if (g_maquinas[i].ip == ip) {
             porta = g_maquinas[i].porta;
             nome = g_maquinas[i].nome;
+            em_uso = g_maquinas[i].ocupada;
         }
     }
-    conectar(ip, porta, nome);
+    conectar(ip, porta, nome, em_uso);
 }
 
 /* ======================== Procura na rede ======================== */

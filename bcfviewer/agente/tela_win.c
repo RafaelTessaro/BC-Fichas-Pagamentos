@@ -1,5 +1,6 @@
 /*
- * tela_win.c - captura da tela (GDI) e repetição do mouse e do teclado (SendInput) no agente.
+ * tela_win.c - captura da tela (GDI), repetição do mouse e do teclado (SendInput) e o Gerenciador de Tarefas
+ * (pedido CTRL_ALT_DEL do PC) no agente.
  *
  * O processo é ciente de DPI (manifesto dpiAware true/pm): GetSystemMetrics, BitBlt, SendInput e WindowFromPoint
  * trabalham em pixels de verdade da tela principal.
@@ -180,31 +181,47 @@ void entrada_soltar_tudo(entrada *e)
     entrada_iniciar(e);
 }
 
-typedef VOID(WINAPI *fn_send_sas)(BOOL);
-
-void entrada_sas(void)
+/* <system32>\taskmgr.exe; num agente de 32 bits num Windows de 64 bits, o de 64 bits (Sysnative), que é o que o
+ * próprio Windows abre. 0 = certo. */
+static int caminho_taskmgr(wchar_t *caminho, size_t cap)
 {
-    wchar_t caminho[MAX_PATH + 16];
-    UINT n = GetSystemDirectoryW(caminho, MAX_PATH);
-    HMODULE m;
-    fn_send_sas f;
-    /* Caminho completo da pasta do sistema: nunca carregar uma sas.dll da pasta do programa. */
-    if (n == 0 || n >= MAX_PATH) {
-        registro("Ctrl+Alt+Del: pasta do sistema não encontrada");
+    BOOL wow64 = FALSE;
+    UINT n;
+    if (IsWow64Process(GetCurrentProcess(), &wow64) && wow64) {
+        n = GetWindowsDirectoryW(caminho, (UINT)cap);
+        if (n == 0 || n + 24 >= cap)
+            return -1;
+        wcscpy(caminho + n, L"\\Sysnative\\taskmgr.exe");
+        if (GetFileAttributesW(caminho) != INVALID_FILE_ATTRIBUTES)
+            return 0;
+    }
+    n = GetSystemDirectoryW(caminho, (UINT)cap);
+    if (n == 0 || n + 14 >= cap)
+        return -1;
+    wcscpy(caminho + n, L"\\taskmgr.exe");
+    return 0;
+}
+
+void entrada_gerenciador(void)
+{
+    wchar_t caminho[MAX_PATH + 32];
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    /* Caminho completo da pasta do sistema: nunca um taskmgr.exe da pasta atual ou do PATH. */
+    if (caminho_taskmgr(caminho, sizeof(caminho) / sizeof(caminho[0])) != 0) {
+        registro("Gerenciador de Tarefas (pedido do PC): pasta do sistema não encontrada");
         return;
     }
-    wcscpy(caminho + n, L"\\sas.dll");
-    m = LoadLibraryW(caminho);
-    if (!m) {
-        registro("Ctrl+Alt+Del: sas.dll não existe nesta máquina (ignorado)");
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    memset(&pi, 0, sizeof(pi));
+    /* Prioridade normal (o agente roda abaixo do normal e o filho herdaria). Com o agente elevado, ele abre sem
+     * pergunta do UAC e mostra todos os programas. */
+    if (!CreateProcessW(caminho, NULL, NULL, NULL, FALSE, NORMAL_PRIORITY_CLASS, NULL, NULL, &si, &pi)) {
+        registro("Gerenciador de Tarefas (pedido do PC): não abriu (erro %lu)", (unsigned long)GetLastError());
         return;
     }
-    f = (fn_send_sas)(void (*)(void))GetProcAddress(m, "SendSAS");
-    if (f) {
-        f(FALSE);
-        registro("Ctrl+Alt+Del mandado (SendSAS)");
-    } else {
-        registro("Ctrl+Alt+Del: SendSAS não existe em sas.dll (ignorado)");
-    }
-    FreeLibrary(m);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    registro("Gerenciador de Tarefas aberto (pedido do PC)");
 }

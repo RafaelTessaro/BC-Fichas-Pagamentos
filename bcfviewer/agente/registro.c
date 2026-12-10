@@ -1,5 +1,6 @@
 /*
- * registro.c - registro curto em dados\agente.log (até 256 KB; passou disso, recomeça) e conversões de texto.
+ * registro.c - registro curto em dados\agente.log (até 256 KB; passou disso, o atual vira agente.log.1 e recomeça)
+ * e conversões de texto.
  *
  * Só entram fatos (início, conexões, entradas, senhas erradas, fim de sessão, arquivos): nunca a senha nem chaves.
  */
@@ -17,6 +18,7 @@
 static CRITICAL_SECTION g_trava;
 static int g_iniciado;
 static wchar_t g_caminho[1100];
+static wchar_t g_caminho_velho[1104];  /* agente.log.1 */
 static HANDLE g_saida = INVALID_HANDLE_VALUE;
 
 size_t texto_utf8(const wchar_t *w, char *saida, size_t cap)
@@ -97,8 +99,12 @@ void registro_iniciar(const wchar_t *caminho, HANDLE saida)
         g_iniciado = 1;
     }
     g_caminho[0] = 0;
-    if (caminho && wcslen(caminho) < sizeof(g_caminho) / sizeof(g_caminho[0]))
+    g_caminho_velho[0] = 0;
+    if (caminho && wcslen(caminho) < sizeof(g_caminho) / sizeof(g_caminho[0])) {
         wcscpy(g_caminho, caminho);
+        wcscpy(g_caminho_velho, caminho);
+        wcscat(g_caminho_velho, L".1");
+    }
     g_saida = saida;
 }
 
@@ -114,8 +120,10 @@ static void gravar_no_arquivo(const char *linha, size_t n)
     if (h == INVALID_HANDLE_VALUE)
         return;
     if (GetFileSizeEx(h, &tam) && tam.QuadPart + (LONGLONG)n > (LONGLONG)REGISTRO_MAX) {
-        /* Passou de 256 KB: recomeça do zero. */
+        /* Passou de 256 KB: o atual vira agente.log.1 (o anterior a ele sai) e recomeça do zero. Assim encher o
+         * registro de propósito não apaga na hora as senhas erradas de pouco antes. */
         CloseHandle(h);
+        MoveFileExW(g_caminho, g_caminho_velho, MOVEFILE_REPLACE_EXISTING);
         h = CreateFileW(g_caminho, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, CREATE_ALWAYS,
                         FILE_ATTRIBUTE_NORMAL, NULL);
         if (h == INVALID_HANDLE_VALUE)

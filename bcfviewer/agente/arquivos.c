@@ -1,6 +1,6 @@
 /*
  * arquivos.c - disco do agente (seção 6 do PROTOCOLO.md):
- *   - pastas temporárias %TEMP%\BCFViewer\<sessão>-<id>\ (gravação do que chega, limpeza);
+ *   - pastas temporárias <pasta do agente>\temp\<sessão>-<id>\ (gravação do que chega, limpeza);
  *   - lista dos arquivos copiados pela pessoa (pastas abertas por dentro) e leitura deles para mandar;
  *   - mover os itens soltos para a pasta de destino, com "nome (2).ext" quando o nome já existe.
  * Todos os caminhos de trabalho usam o prefixo \\?\ (sem o limite de 260 caracteres); os caminhos que chegam pela
@@ -8,6 +8,7 @@
  */
 #include "agente.h"
 
+#include <aclapi.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,8 +17,8 @@
 #define FOLGA_DISCO  (100ull * 1024u * 1024u)  /* 100 MB além do total */
 #define VINTE_E_QUATRO_HORAS_FT (24ull * 3600u * 10000000u)  /* em unidades de 100 ns (FILETIME) */
 
-static wchar_t g_base[1100];         /* \\?\...\Temp\BCFViewer */
-static wchar_t g_base_normal[1100];  /* ...\Temp\BCFViewer */
+static wchar_t g_base[1200];         /* \\?\<pasta do agente>\temp */
+static wchar_t g_base_normal[1200];  /* <pasta do agente>\temp */
 
 static int eh_ponto(const wchar_t *n)
 {
@@ -102,21 +103,23 @@ void caminho_normal(const wchar_t *prefixado, wchar_t *saida, size_t cap)
 
 void arquivos_iniciar(void)
 {
-    wchar_t temp[MAX_PATH + 16], longo[MAX_PATH + 16];
-    DWORD n = GetTempPathW(MAX_PATH + 1, temp), m;
+    wchar_t temp[1100], longo[1100];
+    size_t n = wcslen(g_pasta_programa);
+    DWORD m;
     g_base[0] = 0;
     g_base_normal[0] = 0;
-    if (n == 0 || n > MAX_PATH)
+    if (n == 0 || n + 6 >= sizeof(temp) / sizeof(temp[0]))
         return;
+    wcscpy(temp, g_pasta_programa);
     /* Nomes curtos (RUNNER~1) viram os nomes de verdade, que aparecem nos caminhos do CF_HDROP. */
-    m = GetLongPathNameW(temp, longo, MAX_PATH + 1);
-    if (m > 0 && m <= MAX_PATH) {
+    m = GetLongPathNameW(temp, longo, sizeof(longo) / sizeof(longo[0]));
+    if (m > 0 && m + 6 < sizeof(longo) / sizeof(longo[0])) {
         wcscpy(temp, longo);
         n = m;
     }
     if (temp[n - 1] != L'\\')
         temp[n++] = L'\\';
-    wcscpy(temp + n, L"BCFViewer");
+    wcscpy(temp + n, L"temp");
     if (caminho_prefixado(temp, g_base, sizeof(g_base) / sizeof(g_base[0])) != 0) {
         g_base[0] = 0;
         return;
@@ -243,6 +246,31 @@ void apagar_arvore(const wchar_t *caminho)
     free(buf);
 }
 
+/* "<número>-<número>" ou "<número>-<número>-<número>": o nome das pastas que o próprio agente cria. */
+static int nome_de_transf(const wchar_t *n)
+{
+    int partes = 0;
+    for (;;) {
+        if (*n < L'0' || *n > L'9')
+            return 0;
+        while (*n >= L'0' && *n <= L'9')
+            n++;
+        partes++;
+        if (*n == 0)
+            return partes == 2 || partes == 3;
+        if (*n != L'-' || partes == 3)
+            return 0;
+        n++;
+    }
+}
+
+/* A base existe e é uma pasta de verdade (não ponto de junção nem link). */
+static int base_pasta_de_verdade(void)
+{
+    DWORD a = GetFileAttributesW(g_base);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) && !(a & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
 void limpar_temporarias_velhas(void)
 {
     WIN32_FIND_DATAW fd;
@@ -252,7 +280,22 @@ void limpar_temporarias_velhas(void)
     wchar_t *buf;
     size_t nb;
     unsigned apagadas = 0;
+    DWORD a;
     if (!g_base[0])
+        return;
+    a = GetFileAttributesW(g_base);
+    if (a == INVALID_FILE_ATTRIBUTES)
+        return;
+    if (a & FILE_ATTRIBUTE_REPARSE_POINT) {
+        /* Ponto de junção (ou link) no lugar da pasta: tira só o link, nunca o que fica do outro lado. */
+        if (!((a & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(g_base) : DeleteFileW(g_base)))
+            registro("A pasta temp do agente é um link e não foi possível tirá-lo (erro %lu)",
+                     (unsigned long)GetLastError());
+        else
+            registro("A pasta temp do agente era um link: tirado");
+        return;
+    }
+    if (!(a & FILE_ATTRIBUTE_DIRECTORY))
         return;
     buf = malloc(CAMINHO_LONGO * sizeof(wchar_t));
     if (!buf)
@@ -269,8 +312,9 @@ void limpar_temporarias_velhas(void)
     if (h != INVALID_HANDLE_VALUE) {
         do {
             size_t k;
-            if (eh_ponto(fd.cFileName) || !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-                continue;
+            if (eh_ponto(fd.cFileName) || !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                || !nome_de_transf(fd.cFileName))
+                continue;  /* só as pastas que o próprio agente cria */
             quando.LowPart = fd.ftLastWriteTime.dwLowDateTime;
             quando.HighPart = fd.ftLastWriteTime.dwHighDateTime;
             if (quando.QuadPart >= limite.QuadPart)
@@ -295,7 +339,7 @@ void limpar_temporarias_da_sessao(uint32_t sessao, wchar_t *const *manter, int n
     HANDLE h;
     wchar_t *buf, *normal;
     size_t nb;
-    if (!g_base[0])
+    if (!g_base[0] || !base_pasta_de_verdade())
         return;
     buf = malloc(CAMINHO_LONGO * sizeof(wchar_t));
     normal = malloc(CAMINHO_LONGO * sizeof(wchar_t));
@@ -449,17 +493,59 @@ static const wchar_t *ultimo_nome(const wchar_t *c)
     return n;
 }
 
+typedef struct nome_topo {
+    const wchar_t *nome;
+    uint32_t i;
+} nome_topo;
+
+static int comparar_nome_topo(const void *a, const void *b)
+{
+    const nome_topo *x = a, *y = b;
+    int c = CompareStringOrdinal(x->nome, -1, y->nome, -1, TRUE);
+    if (c == CSTR_LESS_THAN)
+        return -1;
+    if (c == CSTR_GREATER_THAN)
+        return 1;
+    return x->i < y->i ? -1 : x->i > y->i;
+}
+
+/* repetido[i] = 1 se um item anterior da lista tem o mesmo nome (sem diferença de maiúsculas): ordena os nomes
+ * (n log n, e não n² comparações, com até 10 000 itens). NULL se faltou memória. */
+static uint8_t *marcar_repetidos(wchar_t *const *topo, uint32_t n)
+{
+    nome_topo *v = malloc((n ? n : 1) * sizeof(*v));
+    uint8_t *repetido = calloc(n ? n : 1, 1);
+    if (!v || !repetido) {
+        free(v);
+        free(repetido);
+        return NULL;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        v[i].nome = ultimo_nome(topo[i]);
+        v[i].i = i;
+    }
+    qsort(v, n, sizeof(*v), comparar_nome_topo);
+    for (uint32_t k = 1; k < n; k++)
+        if (CompareStringOrdinal(v[k - 1].nome, -1, v[k].nome, -1, TRUE) == CSTR_EQUAL)
+            repetido[v[k].i] = 1;  /* com o mesmo nome, os de índice menor vêm antes */
+    free(v);
+    return repetido;
+}
+
 lista_arquivos *lista_montar(wchar_t *const *topo, uint32_t n_topo, int *erro)
 {
     percurso p;
     lista_arquivos *l;
+    uint8_t *repetidos;
     *erro = BCF_OK;
     memset(&p, 0, sizeof(p));
     l = calloc(1, sizeof(*l));
     p.buf = malloc(CAMINHO_LONGO * sizeof(wchar_t));
-    if (!l || !p.buf) {
+    repetidos = marcar_repetidos(topo, n_topo);
+    if (!l || !p.buf || !repetidos) {
         free(l);
         free(p.buf);
+        free(repetidos);
         *erro = BCF_ERRO_MEMORIA;
         return NULL;
     }
@@ -468,15 +554,13 @@ lista_arquivos *lista_montar(wchar_t *const *topo, uint32_t n_topo, int *erro)
         WIN32_FILE_ATTRIBUTE_DATA fad;
         const wchar_t *nome = ultimo_nome(topo[i]);
         size_t kn = texto_utf8(nome, p.rel, sizeof(p.rel)), nb;
-        int repetido = 0, r;
+        int r;
         if (kn == 0 || !caminho_relativo_valido(p.rel, kn)) {
             p.recusados++;
             continue;
         }
         /* Dois itens de primeiro nível com o mesmo nome (resultado de pesquisa): só o primeiro vai. */
-        for (uint32_t j = 0; j < i && n_topo <= 1000 && !repetido; j++)
-            repetido = CompareStringOrdinal(ultimo_nome(topo[j]), -1, nome, -1, TRUE) == CSTR_EQUAL;
-        if (repetido || caminho_prefixado(topo[i], p.buf, CAMINHO_LONGO) != 0
+        if (repetidos[i] || caminho_prefixado(topo[i], p.buf, CAMINHO_LONGO) != 0
             || !GetFileAttributesExW(p.buf, GetFileExInfoStandard, &fad)) {
             p.recusados++;
             continue;
@@ -491,6 +575,7 @@ lista_arquivos *lista_montar(wchar_t *const *topo, uint32_t n_topo, int *erro)
         }
     }
     free(p.buf);
+    free(repetidos);
     if (p.recusados)
         registro("Área de transferência: %u item(ns) com nome que não dá para mandar ficaram de fora", p.recusados);
     return l;
@@ -577,7 +662,11 @@ static int disco_comecar(void *ctx, uint32_t id, uint64_t total)
     size_t nb;
     if (!g_base[0] || wcslen(g_base) + 40 >= sizeof(d->caminho) / sizeof(d->caminho[0]))
         return TRANSF_ERRO_GRAVAR;
-    CreateDirectoryW(g_base, NULL);  /* pode já existir */
+    CreateDirectoryW(g_base, NULL);  /* pode já existir; nova, herda as permissões da pasta do agente */
+    if (!base_pasta_de_verdade()) {
+        registro("A pasta temp do agente não é uma pasta comum (link?): transferência recusada");
+        return TRANSF_ERRO_GRAVAR;
+    }
     wcscpy(d->caminho, g_base);
     nb = wcslen(d->caminho);
     /* <sessão>-<id>; se sobrou uma de outra vez com o mesmo nome, <sessão>-<id>-2, -3... */
@@ -752,12 +841,41 @@ static int tentar_mover(wchar_t *de, size_t nde, wchar_t *para, size_t npara, in
     return -1;
 }
 
+/* Item movido para o destino: fica só com as permissões herdadas da pasta de destino (DACL vazia e desprotegida;
+ * numa pasta, o Windows propaga para tudo o que tem dentro). Sem isso o arquivo levaria as da pasta temp do agente
+ * (Usuários só leitura) e o usuário não conseguiria apagá-lo da Área de Trabalho. 0 = certo (ou o disco não tem
+ * permissões, FAT); senão o erro. */
+static DWORD herdar_permissoes(wchar_t *prefixado)
+{
+    const SECURITY_INFORMATION o_que = DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION;
+    ACL vazia;
+    wchar_t *normal;
+    DWORD e;
+    if (!InitializeAcl(&vazia, sizeof(vazia), ACL_REVISION))
+        return GetLastError();
+    e = SetNamedSecurityInfoW(prefixado, SE_FILE_OBJECT, o_que, NULL, NULL, &vazia, NULL);
+    if (e == ERROR_SUCCESS || e == ERROR_NOT_SUPPORTED || e == ERROR_INVALID_FUNCTION)
+        return 0;
+    /* Por garantia, de novo com o caminho sem \\?\ (vale quando ele é curto). */
+    normal = malloc(CAMINHO_LONGO * sizeof(wchar_t));
+    if (normal) {
+        caminho_normal(prefixado, normal, CAMINHO_LONGO);
+        if (normal[0] && wcscmp(normal, prefixado) != 0
+            && SetNamedSecurityInfoW(normal, SE_FILE_OBJECT, o_que, NULL, NULL, &vazia, NULL) == ERROR_SUCCESS)
+            e = 0;
+        free(normal);
+    }
+    return e;
+}
+
 int mover_itens(const wchar_t *origem, const wchar_t *destino, unsigned *movidos)
 {
     wchar_t *de = malloc(CAMINHO_LONGO * sizeof(wchar_t)), *para = malloc(CAMINHO_LONGO * sizeof(wchar_t));
     nomes ns;
     size_t nde, npara;
     int falhas = 0;
+    unsigned sem_permissoes = 0;
+    DWORD erro_permissoes = 0;
     *movidos = 0;
     memset(&ns, 0, sizeof(ns));
     if (!de || !para || caminho_prefixado(origem, de, CAMINHO_LONGO) != 0
@@ -793,6 +911,13 @@ int mover_itens(const wchar_t *origem, const wchar_t *destino, unsigned *movidos
             if (!b)
                 break;
             r = tentar_mover(de, a, para, b, pasta);
+            if (r == 0) {
+                DWORD e = herdar_permissoes(para);
+                if (e) {
+                    sem_permissoes++;
+                    erro_permissoes = e;
+                }
+            }
             para[npara] = 0;
             if (r != 1)
                 break;
@@ -804,6 +929,9 @@ int mover_itens(const wchar_t *origem, const wchar_t *destino, unsigned *movidos
             falhas++;
     }
 fim:
+    if (sem_permissoes)
+        registro("Arquivos soltos: %u item(ns) ficaram com as permissões da pasta temp (erro %lu)", sem_permissoes,
+                 (unsigned long)erro_permissoes);
     nomes_liberar(&ns);
     free(de);
     free(para);

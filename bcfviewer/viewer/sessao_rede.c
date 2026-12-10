@@ -27,6 +27,16 @@
 #define TEMPO_ENTRADA_MS    10000u   /* aperto de mão e entrada (o agente espera 1 s na senha errada) */
 #define TEMPO_SESSAO_MS     15000u   /* sem progresso ao mandar/receber durante a sessão = caiu */
 
+/* Parâmetros do Argon2 aceitos no DESAFIO. O DESAFIO não é autenticado: um agente falso (ou alguém no meio) que
+ * pedisse Argon2 barato (8 blocos, 1 passada) conseguiria testar senhas fora da rede milhares de vezes mais rápido
+ * com o ENTRAR que recebe. Abaixo do padrão do agente (64 MiB, 3 passadas) o PC recusa sem derivar nada; acima de
+ * 256 MiB também (o PC não gasta memória à toa por pedido de quem nem provou nada). */
+#define ARGON_BLOCOS_MIN    SENHA_NB_BLOCKS       /* 65536 = 64 MiB */
+#define ARGON_BLOCOS_MAX    262144u               /* 256 MiB */
+#define ARGON_PASSADAS_MIN  SENHA_NB_PASSES       /* 3 */
+#define ARGON_PASSADAS_MAX  SENHA_NB_PASSES_MAX   /* 10 */
+#define TEXTO_ARGON_FRACO   "A máquina pediu parâmetros de senha fora do padrão do BCF Viewer: conexão recusada"
+
 static uint32_t g_ultimo_id = 0;     /* só a linha principal cria sessões */
 
 /* ======================== Criar e liberar ======================== */
@@ -448,6 +458,13 @@ static const char *texto_entrada(int r)
     return r == BCF_ERRO_REDE ? BCF_TEXTO_NAO_CONECTOU : bcf_texto_erro(r);
 }
 
+/* 1 se os parâmetros do Argon2 pedidos no DESAFIO estão no padrão do BCF Viewer (ver ARGON_*). */
+static int argon_aceitavel(uint32_t nb_blocks, uint32_t nb_passes)
+{
+    return nb_blocks >= ARGON_BLOCOS_MIN && nb_blocks <= ARGON_BLOCOS_MAX && nb_passes >= ARGON_PASSADAS_MIN
+           && nb_passes <= ARGON_PASSADAS_MAX;
+}
+
 /*
  * Conecta e entra. Preenche fim (código, texto, pedir_senha) se falhar. nome8 recebe o nome que a máquina mandou.
  */
@@ -456,7 +473,7 @@ static int entrar(sessao_v *sv, msg_bem_vindo *bv, char nome8[BCF_TEXTO_MAX + 1]
     msg_desafio d;
     uint8_t k[32];
     const char *texto = NULL;
-    int r, usou_lembrada = 0, cancelado;
+    int r, usou_lembrada = 0, cancelado, sal_visto;
     SOCKET c;
 
     nome8[0] = 0;
@@ -488,6 +505,13 @@ static int entrar(sessao_v *sv, msg_bem_vindo *bv, char nome8[BCF_TEXTO_MAX + 1]
         texto = bcf_texto_situacao(d.situacao);
         goto fim;
     }
+    /* B1: confere os parâmetros ANTES de tocar na senha ou na K lembrada: recusado, nada derivado dela sai. */
+    if (!argon_aceitavel(d.nb_blocks, d.nb_passes)) {
+        r = BCF_ERRO_PROTOCOLO;
+        texto = TEXTO_ARGON_FRACO;
+        goto fim;
+    }
+    sal_visto = k_sal_visto(sv->ip, d.sal);
     if (sv->senha8) {
         r = senha_derivar_k(k, sv->senha8, sv->n_senha8, d.sal, d.nb_blocks, d.nb_passes);
         apagar_senha(sv);
@@ -496,20 +520,23 @@ static int entrar(sessao_v *sv, msg_bem_vindo *bv, char nome8[BCF_TEXTO_MAX + 1]
             texto = bcf_texto_erro(r);
             goto fim;
         }
-    } else if (k_procurar(sv->ip, d.sal, k)) {
+    } else if (k_procurar(d.sal, k)) {
         usou_lembrada = 1;
     } else {
-        /* Havia K lembrada para este endereço, mas de outro sal: a senha da máquina foi trocada. Nada foi mandado
-         * além do OLÁ, então isso não conta como tentativa errada no agente. */
-        fim->pedir_senha = 1;
+        /* Não há K lembrada para o sal desta máquina: ou a senha dela foi trocada (o sal mudou) ou é uma máquina que
+         * não foi clonada das outras. Nada foi mandado além do OLÁ (o agente conta a conexão que fecha sem entrar
+         * como uma tentativa errada: uma só, e só na primeira vez que se vê o sal desta máquina); a linha principal
+         * pede a senha. */
+        fim->pedir_senha = sal_visto == K_SAL_TROCADO ? 2 : 1;
         r = BCF_ERRO_SENHA;
+        texto = sal_visto == K_SAL_TROCADO ? "A senha desta máquina foi trocada" : "Falta a senha desta máquina";
         goto fim;
     }
     r = sessao_viewer_entrar(&sv->s, k, bv);
     if (r == BCF_OK && sv->lembrar && !usou_lembrada)
-        k_guardar(sv->ip, d.sal, k);
+        k_guardar(d.sal, k);
     if (r == BCF_ERRO_SENHA && usou_lembrada)
-        k_esquecer(sv->ip, d.sal);
+        k_esquecer(d.sal);
     crypto_wipe(k, sizeof(k));
     crypto_wipe(&d, sizeof(d));
     if (r != BCF_OK) {
@@ -702,6 +729,14 @@ static int tratar_pedir_arquivos(sessao_v *sv, const uint8_t *t, size_t n)
         return BCF_ERRO_PROTOCOLO;
     l = area_lista_da_geracao(g);
     EnterCriticalSection(&sv->trava_transf);
+    if (transf_enviador_ativo(&sv->env) && sv->env.inicio.id == g) {
+        /* PEDIR repetido da geração que já está indo: a transferência em andamento é a resposta. Responder
+         * TRANSF_CANCELAR(g) desfaria a transferência no agente e deixaria o nosso enviador esperando para sempre
+         * um TRANSF_RESULTADO (o agente faz igual: agente/rede.c). */
+        LeaveCriticalSection(&sv->trava_transf);
+        lista_soltar(l);
+        return BCF_OK;
+    }
     if (!l) {
         recusa = "A lista de arquivos mudou";
     } else if (transf_enviador_ativo(&sv->env)) {

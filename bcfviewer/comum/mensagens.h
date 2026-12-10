@@ -223,8 +223,11 @@ int msg_transf_resultado_ler(const uint8_t *t, size_t n, uint32_t *id, int *situ
 /* ======================== Textos para a pessoa (UTF-8) ======================== */
 
 #define BCF_TEXTO_FORA_DA_REDE   "Endereço fora da rede interna: o BCF Viewer só funciona na rede local"
-#define BCF_TEXTO_NAO_CONECTOU   "Não foi possível conectar à máquina"
-#define BCF_TEXTO_ARQUIVOS_DEMAIS "Arquivos demais para copiar pelo BCF Viewer"
+#define BCF_TEXTO_NAO_CONECTOU \
+    "A máquina não respondeu. Confira se ela está ligada e na mesma rede (Wi-Fi) que este PC, e se o endereço " \
+    "está certo"
+/* Vai também num AVISO: cabe em 63 bytes. */
+#define BCF_TEXTO_ARQUIVOS_DEMAIS "Demais para copiar de uma vez (máximo 10 000 arquivos e 4 GB)"
 
 /* Texto de um código BCF_* (ex.: BCF_ERRO_SENHA -> "Senha incorreta", BCF_ERRO_REDE -> "A conexão caiu"). */
 const char *bcf_texto_erro(int codigo);

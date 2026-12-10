@@ -45,6 +45,8 @@
 
 #define TITULO_PROGRAMA  L"BCF Viewer"
 #define CAMINHO_MAX_W    32768          /* caminhos longos (\\?\) */
+/* sessao_conectar falhou (o Windows não criou a linha de execução da conexão). */
+#define TEXTO_SEM_LINHA  L"Não foi possível começar a conexão (faltou memória)."
 
 /* ======================== util.c ======================== */
 
@@ -61,6 +63,8 @@ void utf16_copiar(char *destino, size_t cap, const wchar_t *w);
 void formatar(wchar_t *s, size_t cap, const wchar_t *formato, ...);
 /* "12 bytes", "3,4 KB", "12,5 MB", "1,2 GB". */
 void formatar_bytes(wchar_t *s, size_t cap, uint64_t n);
+/* "nome (endereço)", ou só o endereço quando a máquina não tem outro nome (endereço digitado e ainda não entrou). */
+void maquina_rotulo(wchar_t *s, size_t cap, const wchar_t *nome, const wchar_t *endereco);
 
 UINT dpi_sistema(void);
 UINT dpi_janela(HWND h);
@@ -156,6 +160,7 @@ typedef struct envio {
 #define EV_ENVIO_FIM      6   /* envio acabou: codigo = TRANSF_*, motivo, texto, arquivos/pastas de 1º nível */
 #define EV_ENVIO_INICIO   7   /* começou a mandar arquivos pedidos pela máquina (colar lá) */
 #define EV_FIM            8   /* as duas linhas terminaram: codigo, entrou, pedir_senha; texto = o que mostrar */
+                              /* pedir_senha: 1 = a K lembrada não serve (sal novo), 2 = a senha foi trocada */
 
 typedef struct evento_v {
     struct evento_v *prox;
@@ -219,6 +224,9 @@ typedef struct janela_v {
     /* transferências para a máquina */
     uint32_t soltar_id;             /* último id de transferência motivo 1 */
     andamento_v andam;              /* último andamento recebido */
+    /* vezes seguidas que a janela da senha foi aberta sozinha (senha errada, senha trocada) desde que a pessoa
+     * pediu (Conectar, Reconectar) ou entrou: no máximo 1 */
+    int senha_auto;
 } janela_v;
 
 
@@ -316,11 +324,23 @@ int sessao_soltar(sessao_v *sv, lista_pc *l, uint16_t x, uint16_t y);
 /* A pessoa cancelou o envio. 1 se havia um. */
 int sessao_cancelar_envio(sessao_v *sv);
 
-/* Chaves K lembradas (principal.c), por (endereço, sal). Seguras para várias linhas. */
-int k_procurar(uint32_t ip, const uint8_t sal[16], uint8_t k[32]);
-void k_guardar(uint32_t ip, const uint8_t sal[16], const uint8_t k[32]);
-void k_esquecer(uint32_t ip, const uint8_t sal[16]);
-int k_existe(uint32_t ip);
+/*
+ * Chaves K lembradas (principal.c), procuradas SÓ pelo sal: máquinas clonadas da mesma imagem têm o mesmo senha.dat
+ * (mesmo sal, mesma K), então a senha é pedida uma vez só para todas. Seguras para várias linhas.
+ */
+int k_procurar(const uint8_t sal[16], uint8_t k[32]);
+void k_guardar(const uint8_t sal[16], const uint8_t k[32]);
+void k_esquecer(const uint8_t sal[16]);
+/* A máquina ip mandou este sal no DESAFIO (o sal é público: guardamos o último de cada endereço só para saber,
+ * na próxima vez, se vale tentar entrar sem pedir a senha). Devolve o que se sabia antes: */
+#define K_SAL_NOVO     0   /* ainda não se sabia o sal desta máquina */
+#define K_SAL_IGUAL    1
+#define K_SAL_TROCADO  2   /* a máquina mandou outro sal antes: a senha dela foi trocada */
+int k_sal_visto(uint32_t ip, const uint8_t sal[16]);
+/* 1 = vale tentar entrar sem pedir a senha: há K para o último sal que esta máquina mandou ou, se ainda não se sabe
+ * o sal dela, há alguma K lembrada (se não servir, nada além do OLÁ foi mandado e a senha é pedida; o agente conta
+ * essa conexão como uma tentativa errada). */
+int k_tentar(uint32_t ip);
 
 /* ======================== sessao_janela.c ======================== */
 
@@ -368,8 +388,13 @@ void area_colar_andamento(sessao_v *sv, uint64_t feito, uint64_t total);
 void area_colar_fim(sessao_v *sv, uint32_t id, int deu_certo, const wchar_t *texto);
 /* Desiste da espera do colar (a pessoa fechou o programa). */
 void area_cancelar_colar(void);
-/* A sessão acabou: apaga as pastas temporárias dela (menos a do colar que ainda está na área). */
+/* A sessão acabou: apaga as pastas temporárias dela (menos a do colar que ainda está na área) e tira da área de
+ * transferência a oferta de arquivos dela que ninguém colou. */
 void area_sessao_acabou(sessao_v *sv);
+/* A sessão acabou de entrar: manda a ela o que já estava copiado no PC (texto ou arquivos). */
+void area_sessao_conectou(sessao_v *sv);
+/* 1 se um colar no PC está esperando os arquivos desta sessão. */
+int area_colando_de(const sessao_v *sv);
 /* Caminho da pasta do colar ainda em uso pela área de transferência (ou NULL). */
 const wchar_t *area_pasta_em_uso(void);
 

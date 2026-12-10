@@ -49,8 +49,9 @@ typedef struct transf_evento {
  */
 typedef struct transf_disco {
     void *ctx;
-    /* Cria a pasta temporária própria (ex.: %TEMP%\BCFViewer\<id>\) e confere o espaço livre (total + 100 MB).
-     * Se falhar, deixa nada para trás (desistir não é chamada). */
+    /* Cria a pasta temporária própria (no agente, <pasta do agente>\temp\<sessão>-<id>\; no viewer,
+     * %TEMP%\BCFViewer\<sessão>-<id>\) e confere o espaço livre (total + 100 MB). Se falhar, deixa nada para trás
+     * (desistir não é chamada). */
     int (*comecar)(void *ctx, uint32_t id, uint64_t total);
     int (*criar_pasta)(void *ctx, const char *caminho);
     /* Cria um arquivo NOVO (CREATE_NEW: nome repetido = erro) e deixa aberto para escrever. */

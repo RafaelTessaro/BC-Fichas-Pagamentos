@@ -60,8 +60,9 @@ int rede_udp_enviar(SOCKET s, uint32_t ip, uint16_t porta, const void *dados, si
  * devolve 0 bytes); 0 = tempo; -1 = erro. */
 int rede_udp_receber(SOCKET s, void *dados, size_t max, size_t *n, uint32_t *ip, uint16_t *porta, uint32_t tempo_ms);
 
-/* Endereços de broadcast (endereço | máscara invertida) das placas IPv4 ligadas (GetAdaptersAddresses, sem a de
- * loopback), sem repetir. Devolve quantos escreveu em lista (até max). */
+/* Endereços de broadcast (endereço | máscara invertida) das placas IPv4 ligadas (GetAdaptersAddresses, de
+ * <system32>\iphlpapi.dll carregada com dll_do_sistema; sem a de loopback), sem repetir. Devolve quantos escreveu
+ * em lista (até max). */
 int rede_broadcasts(uint32_t *lista, int max);
 
 /* ---- Ligação com a sessão (bcf_io) ---- */

@@ -11,8 +11,9 @@
  * 1 se o caminho (UTF-8, n bytes, sem precisar de zero no fim) é aceito, senão 0. Recusa: vazio; mais de 1024
  * bytes; UTF-8 inválido; absoluto ('/' no início) ou com letra de unidade; mais de 32 partes; parte vazia ("a//b",
  * '/' no fim) ou com mais de 255 bytes; parte "." ou ".."; caractere de controle (U+0000-U+001F, U+007F-U+009F);
- * qualquer um de < > : " \ | ? *; parte que termina em ponto ou espaço; nome reservado do Windows (CON, PRN, AUX,
- * NUL, COM0-COM9, LPT0-LPT9, COM¹²³, LPT¹²³, CONIN$, CONOUT$), com ou sem extensão, sem diferença de maiúsculas.
+ * controle de direção do texto (U+200E, U+200F, U+202A-U+202E, U+2066-U+2069); qualquer um de < > : " \ | ? *;
+ * parte que termina em ponto ou espaço; nome reservado do Windows (CON, PRN, AUX, NUL, COM0-COM9, LPT0-LPT9,
+ * COM¹²³, LPT¹²³, CONIN$, CONOUT$), com ou sem extensão, sem diferença de maiúsculas.
  */
 int caminho_relativo_valido(const char *utf8, size_t n);
 

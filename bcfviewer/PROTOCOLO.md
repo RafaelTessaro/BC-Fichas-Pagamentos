@@ -49,7 +49,13 @@ Total 61 bytes. Grava-se num arquivo temporário e troca-se com `MoveFileExW(...
 MOVEFILE_WRITE_THROUGH)`. Ler: marca, versão e tamanho exatos, nb_blocks entre 8 e 1048576, nb_passes entre 1 e 10;
 qualquer coisa diferente = "sem senha definida". O agente relê o arquivo a cada conexão (trocar a senha não exige
 reiniciar). O BCF Viewer calcula `K` com os parâmetros e o sal que o agente manda e guarda `K` em memória (nunca em
-disco) só se a pessoa marcar "lembrar enquanto o programa estiver aberto", indexado por (endereço, sal).
+disco) só se a pessoa marcar "lembrar enquanto o programa estiver aberto", indexado pelo sal (as máquinas clonadas
+da mesma imagem têm o mesmo sal e a mesma `K`: a senha é pedida uma vez só para todas).
+
+**O PC exige o cálculo forte.** O DESAFIO não é autenticado: uma "máquina" falsa (ou alguém no meio) poderia pedir
+`nb_blocks` e `nb_passes` pequenos e, com o ENTRAR que o PC mandaria, testar senhas fora da rede milhares de vezes
+mais rápido. Por isso o viewer recusa, sem calcular nada a partir da senha, um DESAFIO com `nb_blocks` fora de 65536
+a 262144 ou `nb_passes` fora de 3 a 10 ("A máquina pediu parâmetros de senha fora do padrão do BCF Viewer").
 
 ## Sessão TCP
 
@@ -95,7 +101,9 @@ k_av   = chaves[32..64)   -- agente -> viewer
 ```
 
 Assim a senha nunca trafega; quem só escuta a rede não consegue nem testar senhas (falta `dh`), e cada sessão tem
-chaves novas.
+chaves novas. Quem se passar por uma máquina (responder no lugar dela) recebe um ENTRAR com que pode testar senhas
+fora da rede, ao custo do Argon2 de 64 MiB por palpite (poucos por segundo): por isso a senha deve ser longa. (Isso
+só desaparece com um PAKE, que fica para depois.)
 
 ### 3. Quadros cifrados
 
@@ -126,10 +134,15 @@ O primeiro byte do texto é o **tipo** da mensagem.
    flags u32 (bit 0 = aceita mouse e teclado), nome da versão do agente (1 + até 63, ex.: `1.0.0`).
 
 Tentativas erradas: o agente guarda as horas das últimas falhas (de qualquer endereço). Com 5 falhas em 5 minutos,
-responde situação 2 a qualquer OLÁ até passarem 5 minutos da última falha.
+responde situação 2 a qualquer OLÁ até passarem 5 minutos da última falha. A falha é contada ANTES de mandar o
+DESAFIO de situação 0 e desfeita só se a entrada der certo, para que conexões em paralelo não testem mais senhas
+que o limite.
 
-Tempo: o aperto de mão e a entrada têm de terminar em 10 s; uma sessão sem nenhuma mensagem do viewer por 60 s é
-fechada. Uma sessão por vez: enquanto houver uma, um novo OLÁ recebe situação 4.
+Tempo: o aperto de mão e a entrada têm de terminar em 10 s; uma sessão sem nenhuma mensagem do viewer por 20 s é
+fechada (o viewer pede tela pelo menos 1 vez por segundo, mesmo minimizado; assim, se a conexão cair, a máquina fica
+livre de novo em 20 s). Uma sessão por vez: enquanto houver uma, um novo OLÁ recebe situação 4. O agente faz cada
+aperto de mão numa linha de execução curta própria (no máximo 4 ao mesmo tempo e 1 por endereço; as demais fecham
+na hora), para que conexões que não falam não segurem a procura nem a entrada do técnico.
 
 ### 5. Mensagens
 
@@ -140,7 +153,7 @@ Viewer → agente:
 | `0x10` | PEDIR_TELA | u8: 1 = tela inteira, 0 = só o que mudou |
 | `0x11` | MOUSE | x u16, y u16 (pixels da tela do agente), botões u8 (bit 0 esquerdo, bit 1 direito, bit 2 do meio), roda i16 (múltiplos de 120) |
 | `0x12` | TECLA | vk u16, scan u16, flags u8 (bit 0 = soltou, bit 1 = tecla estendida) |
-| `0x13` | CTRL_ALT_DEL | (nada) |
+| `0x13` | CTRL_ALT_DEL | (nada): abre o Gerenciador de Tarefas da máquina (ver abaixo) |
 | `0x1F` | TCHAU | (nada) |
 
 Agente → viewer:
@@ -171,10 +184,11 @@ Valem nos **dois sentidos** (do viewer para o agente e do agente para o viewer),
 
 **Caminhos.** Sempre relativos, com `/` separando as partes, até 1024 bytes, até 32 partes, cada parte de 1 a 255
 bytes. Recusa (situação 4) qualquer caminho vazio, absoluto, com letra de unidade, com parte `.` ou `..`, com
-caractere de controle ou `<>:"\|?*`, parte que termina em ponto ou espaço, ou nome reservado do Windows (`CON`,
-`PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, com ou sem extensão, maiúsculas ou minúsculas). A verificação é
-uma função só em `comum/` (`caminho_relativo_valido`), usada pelos dois lados antes de criar qualquer arquivo. As
-pastas aparecem como item próprio (flag pasta, tamanho 0) antes dos arquivos de dentro.
+caractere de controle, caractere de direção do texto (U+200E, U+200F, U+202A a U+202E, U+2066 a U+2069, que fariam
+`fatura<U+202E>fdp.exe` parecer `faturaexe.pdf`) ou `<>:"\|?*`, parte que termina em ponto ou espaço, ou nome
+reservado do Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, com ou sem extensão, maiúsculas ou
+minúsculas). A verificação é uma função só em `comum/` (`caminho_relativo_valido`), usada pelos dois lados antes de
+criar qualquer arquivo. As pastas aparecem como item próprio (flag pasta, tamanho 0) antes dos arquivos de dentro.
 
 **Ids e gerações.** Cada lado escolhe os seus: os do **viewer têm o bit 31 ligado** (0x80000000 a 0xFFFFFFFF) e
 os do **agente, desligado** (1 a 0x7FFFFFFF; 0 nunca é usado). O id de uma transferência é sempre de quem manda os
@@ -183,8 +197,11 @@ e para o enviador, as faixas separadas impedem que um cancelamento num sentido d
 
 **Uma transferência.** Quem manda envia TRANSF_INICIO, depois, para cada item na ordem, TRANSF_ITEM seguido de
 TRANSF_DADOS que somam exatamente o tamanho do item (nenhum para pasta ou arquivo vazio), e por fim TRANSF_FIM. Quem
-recebe grava numa pasta temporária própria (`%TEMP%\BCFViewer\<sessão>-<id>\`, com um número de sessão único no processo), confere quantidade, tamanhos e total (diferente
-= cancela), confere espaço livre no disco antes (`GetDiskFreeSpaceExW`, com folga de 100 MB) e responde
+recebe grava numa pasta temporária própria, `<sessão>-<id>` (com um número de sessão único no processo): no PC
+dentro de `%TEMP%\BCFViewer\`; no agente, que roda como administrador, dentro de `temp\` na pasta do executável
+(`C:\BCFViewer\temp`, onde só administradores gravam; o `%TEMP%` do usuário permitiria a um programa comum trocar a
+pasta por um atalho e fazer o agente gravar ou apagar como administrador). Confere quantidade, tamanhos e total
+(diferente = cancela), confere espaço livre no disco antes (`GetDiskFreeSpaceExW`, com folga de 100 MB) e responde
 TRANSF_RESULTADO. Qualquer lado pode mandar TRANSF_CANCELAR; quem recebe apaga o que gravou. Uma transferência por
 sentido de cada vez. As mensagens de tela, mouse e teclado continuam entre os pedaços (os pedaços de 256 KiB não
 seguram a tela por muito tempo).
@@ -195,15 +212,17 @@ próprio programa que escreveu: `GetClipboardOwner()` é a sua janela) e tem tex
 para o outro lado, que põe o texto na área de transferência dele. Texto maior que 1 MiB não é mandado.
 
 **Copiar e colar arquivos.** Quando a área de transferência passa a ter arquivos (`CF_HDROP`), o lado que copiou
-manda AREA_ARQUIVOS com a lista (pastas abertas por dentro; mais de 10 000 itens ou mais de 4 GiB: não manda e avisa
-com AVISO "Arquivos demais para copiar pelo BCF Viewer"). O outro lado põe na sua área de transferência um `CF_HDROP`
-**sob demanda** (`SetClipboardData(CF_HDROP, NULL)`) e o formato `Preferred DropEffect` = `DROPEFFECT_COPY`. Só quando
-alguém cola (Ctrl+V ou Colar no menu) chega `WM_RENDERFORMAT`: aí ele manda PEDIR_ARQUIVOS, recebe a transferência na
-pasta temporária, mostrando o andamento (no PC: janela "Copiando arquivos de <máquina>…" com Cancelar), e entrega o
-`CF_HDROP` com os itens de primeiro nível da pasta temporária; o Windows copia de lá para onde a pessoa colou. Enquanto
-espera, a janela que respondeu ao `WM_RENDERFORMAT` processa as próprias mensagens (`MsgWaitForMultipleObjects`).
-Limite de 10 minutos; passou disso ou foi cancelado, entrega nada (o colar falha sem travar). Quem copiou guarda a
-lista (caminhos completos) da última geração; PEDIR_ARQUIVOS de geração antiga recebe TRANSF_CANCELAR.
+manda AREA_ARQUIVOS com a lista (pastas abertas por dentro). Mais de 10 000 itens, mais de 4 GiB ou nenhum nome
+aceito: manda AREA_ARQUIVOS com quantidade 0 (o outro lado esquece a oferta anterior) e avisa (o agente com AVISO
+"Demais para copiar de uma vez (máximo 10 000 arquivos e 4 GB)", o viewer na barra da janela). O outro lado põe na
+sua área de transferência um `CF_HDROP` **sob demanda** (`SetClipboardData(CF_HDROP, NULL)`) e o formato `Preferred
+DropEffect` = `DROPEFFECT_COPY`. Só quando alguém cola (Ctrl+V ou Colar no menu) chega `WM_RENDERFORMAT`: aí ele
+manda PEDIR_ARQUIVOS, recebe a transferência na pasta temporária, mostrando o andamento (no PC: janela "Copiando
+arquivos de <máquina>…" com Cancelar), e entrega o `CF_HDROP` com os itens de primeiro nível da pasta temporária; o
+Windows copia de lá para onde a pessoa colou. Enquanto espera, a janela que respondeu ao `WM_RENDERFORMAT` processa
+as próprias mensagens (`MsgWaitForMultipleObjects`). Limite de 10 minutos; passou disso ou foi cancelado, entrega
+nada (o colar falha sem travar). Quem copiou guarda a lista (caminhos completos) da última geração; PEDIR_ARQUIVOS
+de geração antiga recebe TRANSF_CANCELAR.
 
 **Arrastar do PC para a máquina.** A janela da sessão aceita arquivos soltos (`DragAcceptFiles`, `WM_DROPFILES`). O
 viewer converte o ponto para pixels da máquina e manda a transferência com motivo 1. No fim, o agente escolhe a pasta
@@ -233,14 +252,18 @@ diferente da última tela mandada. Ladrilhos mudados vizinhos na mesma fileira v
 | 0 | pixels em BGR (3 bytes por pixel, linha a linha, de cima para baixo), comprimidos com `mz_compress2(..., nível 1)` do miniz (formato zlib) |
 | 1 | cor sólida: B, G, R (3 bytes) — quando o retângulo inteiro tem uma cor só |
 
-O viewer recusa (fecha) retângulo fora da tela, tamanho descomprimido diferente de `l × a × 3` ou tela maior que
+Os retângulos de uma TELA nunca se sobrepõem. O viewer recusa (fecha) TELA cuja soma das áreas dos retângulos passe
+de 2 telas (uma TELA com milhares de retângulos da tela inteira prenderia o PC por minutos), retângulo fora da
+tela, tamanho descomprimido diferente de `l × a × 3` ou tela maior que
 8192 × 8192.
 
-**Mouse e teclado no agente.** `SendInput`. Mouse: `MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE` com
-`dx = x * 65535 / (largura - 1)` (e o mesmo para y), mais os eventos de botão quando o estado muda em relação à última
-mensagem e `MOUSEEVENTF_WHEEL` com a roda. Teclado: `wVk`, `wScan`, `KEYEVENTF_KEYUP` e `KEYEVENTF_EXTENDEDKEY`
-conforme as flags. CTRL_ALT_DEL: `SendSAS(FALSE)` de `sas.dll` se existir (carregada com `LoadLibraryW`); se não,
-ignora. Ao fechar a sessão, solta os botões e as teclas que ficaram apertadas.
+**Mouse e teclado no agente.** `SendInput`. Mouse: `MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE` com `dx = x * 65535 /
+(largura - 1)` (e o mesmo para y), mais os eventos de botão quando o estado muda em relação à última mensagem e
+`MOUSEEVENTF_WHEEL` com a roda. Teclado: `wVk`, `wScan`, `KEYEVENTF_KEYUP` e `KEYEVENTF_EXTENDEDKEY` conforme as
+flags. CTRL_ALT_DEL: o Ctrl+Alt+Del de verdade (`SendSAS`) só funciona num serviço do Windows ou num programa
+assinado com `uiAccess`; o agente abre no lugar o Gerenciador de Tarefas (`taskmgr.exe` da pasta do sistema, com
+prioridade normal), que é o que se quer quando o BC Fichas trava no modo caixa. Ao fechar a sessão, solta os botões
+e as teclas que ficaram apertadas.
 
 ## Procura na rede (UDP 5960)
 
@@ -264,7 +287,8 @@ O agente responde só para o endereço de origem, e só se ele for interno:
 | ocupado u8 (1 = já há uma sessão) | 1 |
 | nome da máquina | 1 + até 63 |
 
-O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas (mesmo endereço).
+O viewer manda o pedido duas vezes (em 0 e 400 ms: broadcast se perde no Wi-Fi), junta as respostas por 1,5 s e
+ignora as de `n` diferente e as repetidas (mesmo endereço).
 
 ## Agente: como roda
 
@@ -277,11 +301,15 @@ O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas
   console, lê duas linhas da entrada padrão, para os testes), exige 8 caracteres, grava `senha.dat`. Sai com 0 se
   gravou.
 - `--teste`: como sem argumentos, mas no console, escrevendo o que acontece na saída padrão (para os testes).
-- Registro curto em `dados\agente.log` (até 256 KB; passou disso, recomeça): início, conexões
-  (endereço), entradas, senhas erradas, fim de sessão. Nunca a senha nem chaves.
+- Registro curto em `dados\agente.log` (até 256 KB; passou disso, o anterior vira `agente.log.1` e recomeça):
+  início, conexões (endereço), entradas, senhas erradas, fim de sessão. Nunca a senha nem chaves.
 - Ciente de DPI (manifesto `dpiAware` = `true/pm`), para capturar e posicionar o mouse em pixels de verdade.
 - Captura: `BitBlt` da tela (`GetDC(NULL)`) para uma `CreateDIBSection` de 32 bits de cima para baixo, sem
-  `CAPTUREBLT`. Se a captura falhar (tela de bloqueio, UAC), não manda mudanças e tenta de novo na próxima.
+  `CAPTUREBLT`. Até 10 capturas por segundo; depois de 2 s sem mudança, 4 por segundo, voltando a 10 quando a tela
+  muda ou chega mouse ou teclado. Se a captura falhar (tela de bloqueio, UAC), manda uma vez o AVISO "Tela bloqueada
+  ou pergunta do Windows (UAC): use o UltraVNC" e, quando voltar, "A tela da máquina voltou a aparecer".
+- Ao fim da sessão, tira da área de transferência da máquina o texto que veio do PC e a oferta de arquivos ainda
+  não colada (o que o técnico copiou não fica no tablet).
 - Instalação (scripts de `instalar/`): pasta `C:\BCFViewer`, tarefa agendada "BCF Viewer Agente" ao entrar no Windows
   (qualquer usuário, `S-1-5-32-545`, privilégios mais altos), regra do firewall do Windows só para o
   `BCFViewerAgente.exe` e só para `localsubnet`, pasta `dados` (com o `senha.dat` e o log) só para Administradores e
@@ -294,10 +322,15 @@ O viewer junta as respostas por 1,5 s, ignora as de `n` diferente e as repetidas
 - Conectar: pede a senha (campo escondido) com a opção "Lembrar a senha enquanto o BCF Viewer estiver aberto". A
   conexão e o Argon2 rodam numa linha de execução separada ("Conectando…"), sem travar a janela.
 - Cada sessão abre uma janela "nome (endereço) — BCF Viewer" que mostra a tela inteira ajustada à janela, sem
-  distorcer (`StretchDIBits` com `HALFTONE`). Mouse e teclado vão para a máquina quando a janela está em foco.
-  Menus: **Máquina** (Enviar Ctrl+Alt+Del, Atualizar a tela, Desconectar) e **Ver** (Ajustar à janela / Tamanho
+  distorcer (`StretchBlt` com `HALFTONE`). Mouse e teclado vão para a máquina quando a janela está em foco (todas as
+  teclas, até Alt+F4; as teclas do Windows ficam no PC). Menus: **Máquina** (Abrir o Gerenciador de Tarefas da
+  máquina, Atualizar a tela, Cancelar a cópia de arquivos, Desconectar) e **Ver** (Ajustar à janela / Tamanho
   real com barras de rolagem, Só ver — sem mandar mouse e teclado).
-- Área de transferência compartilhada com cada sessão aberta (texto e arquivos, nos dois sentidos) e arquivos soltos
-  na janela da sessão vão para a máquina (seção 6).
+- Área de transferência compartilhada com cada sessão aberta (texto e arquivos, nos dois sentidos; ao conectar, o que
+  já estava copiado no PC também vai) e arquivos soltos na janela da sessão vão para a máquina (seção 6). O que vem
+  de uma máquina fica só no PC (não é repassado às outras sessões).
+- O BCFViewer.exe não importa DLLs que o Windows procuraria primeiro na pasta do programa (`bcrypt.dll` e
+  `iphlpapi.dll` são carregadas pelo caminho da pasta do sistema), para que uma DLL deixada na pasta de Downloads não
+  rode dentro dele.
 - Mensagens em português para cada situação e erro (senha incorreta, ocupada, muitas tentativas, sem senha
   definida, versão diferente, fora da rede interna, não conectou, a conexão caiu).

@@ -3,7 +3,8 @@
  *
  * Duas filas protegidas por trava:
  *   principal -> rede      fila_para_rede; acorda o select da rede mandando 1 byte para um soquete UDP próprio em
- *                          127.0.0.1 (o select do Winsock só espera soquetes).
+ *                          127.0.0.1 (o select do Winsock só espera soquetes). As linhas do aperto de mão também
+ *                          põem aqui a conexão que entrou (R_SESSAO).
  *   rede -> principal      fila_para_principal; avisa a janela com PostMessage(WM_APP_FILA).
  * E o estado do "colar" (WM_RENDERFORMAT): a principal espera um evento que a rede liga quando a transferência pedida
  * termina ou falha.
@@ -70,6 +71,7 @@ void item_liberar(item_fila *it)
     free(it->dados);
     free(it->pasta);
     lista_liberar(it->lista);
+    conexao_liberar(it->conexao);
     free(it);
 }
 

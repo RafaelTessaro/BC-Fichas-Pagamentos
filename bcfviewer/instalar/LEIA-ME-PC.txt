@@ -7,13 +7,19 @@ Nas máquinas de fichas vai o agente (pacote BCFViewer-Agente-tablet, com o inst
 USAR
 ----
 1. Ligue o PC na MESMA rede das máquinas (o Wi-Fi do evento ou a rede da empresa).
-2. Abra o BCFViewer.exe (não precisa instalar; pode deixar numa pasta ou na Área de Trabalho). Se o Windows
-   perguntar sobre o firewall, permita para "Redes privadas".
+2. Abra o BCFViewer.exe (não precisa instalar; pode deixar numa pasta ou na Área de Trabalho).
+   - Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e depois em "Executar assim
+     mesmo" (o BCF Viewer não tem assinatura digital; é normal).
+   - Se o Windows perguntar sobre o firewall, marque as duas opções (Redes privadas e Redes públicas) e clique em
+     Permitir acesso: o BCF Viewer só fala com a rede local de qualquer jeito.
 3. Ele procura as máquinas sozinho e mostra a lista (nome, endereço e se está livre ou em uso). Se não aparecer,
    clique em "Procurar máquinas" ou digite o endereço da máquina e clique em "Conectar".
 4. Dê dois cliques na máquina e digite a senha do BCF Viewer (a que foi escolhida na instalação do agente).
-   Marque "Lembrar a senha" para não digitar de novo enquanto o programa estiver aberto.
-5. A tela da máquina abre numa janela. O mouse e o teclado vão para a máquina enquanto essa janela estiver em foco.
+   Marque "Lembrar a senha enquanto o BCF Viewer estiver aberto" para não digitar de novo (as máquinas clonadas da
+   mesma imagem usam a mesma: a senha é pedida uma vez só para todas).
+5. A tela da máquina abre numa janela. O mouse e o teclado vão para a máquina enquanto essa janela estiver em foco:
+   TODAS as teclas, até o Alt+F4, que fecha o programa aberto NA MÁQUINA (por exemplo o BC Fichas). Para fechar a
+   janela da máquina, use o X dela ou o menu Máquina > Desconectar. A tecla do Windows continua no PC.
 
 ARQUIVOS E ÁREA DE TRANSFERÊNCIA (como no TeamViewer)
 -----------------------------------------------------
@@ -21,13 +27,21 @@ ARQUIVOS E ÁREA DE TRANSFERÊNCIA (como no TeamViewer)
   só é copiado na hora em que você cola.
 - Arrastar: arraste arquivos do PC e solte dentro da janela da máquina. Eles vão para a pasta que estiver embaixo
   do mouse na máquina; se não houver pasta ali, vão para a Área de Trabalho da máquina.
+- Arquivos grandes (mais de uns 100 MB): prefira ARRASTAR. Colando (Ctrl+V) na máquina, a janela de pastas dela
+  fica parada até a cópia acabar (o andamento aparece na barra de baixo da janela da máquina, aqui no PC) e a cópia
+  desiste depois de 10 minutos.
+- De uma vez vão no máximo 10 000 arquivos e 4 GB.
+- No modo caixa a máquina não mostra área de trabalho nem pastas: os arquivos arrastados vão para a pasta Área de
+  Trabalho do usuário do caixa (C:\Users\<usuário>\Desktop), que só aparece saindo do modo caixa (no BC Fichas:
+  Menu > Sair do programa). Para colar arquivos na máquina ou trazer arquivos dela, saia do modo caixa antes.
 
 MENUS DA JANELA DA MÁQUINA
 --------------------------
-- Máquina: Enviar Ctrl+Alt+Del, Atualizar a tela, Desconectar.
+- Máquina: Abrir o Gerenciador de Tarefas da máquina, Atualizar a tela, Cancelar a cópia de arquivos, Desconectar.
 - Ver: Ajustar à janela, Tamanho real, Só ver (para olhar sem mexer).
 
 SEGURANÇA
 ---------
 Só funciona na rede local (endereços como 192.168.x.x e 10.x.x.x); nada passa pela internet. A senha nunca passa
-pela rede e a tela e os arquivos vão cifrados.
+pela rede e a tela e os arquivos vão cifrados. Use uma senha longa: quem conseguisse se passar por uma máquina na
+rede poderia tentar adivinhá-la, e uma senha longa torna isso inútil.

@@ -66,6 +66,13 @@ int caminho_relativo_valido(const char *utf8, size_t n)
         /* Controles C1 (U+0080-U+009F): C2 80 .. C2 9F. O UTF-8 já foi validado, então s[i + 1] existe. */
         if (c == 0xC2 && s[i + 1] >= 0x80 && s[i + 1] <= 0x9F)
             return 0;
+        /* Controles de direção do texto (com U+202E, "fatura<U+202E>fdp.exe" aparece como "faturaexe.pdf"):
+         * U+200E e U+200F (E2 80 8E/8F), U+202A-U+202E (E2 80 AA-AE) e U+2066-U+2069 (E2 81 A6-A9). Com E2 válido
+         * vêm sempre mais 2 bytes. */
+        if (c == 0xE2
+            && ((s[i + 1] == 0x80 && (s[i + 2] == 0x8E || s[i + 2] == 0x8F || (s[i + 2] >= 0xAA && s[i + 2] <= 0xAE)))
+                || (s[i + 1] == 0x81 && s[i + 2] >= 0xA6 && s[i + 2] <= 0xA9)))
+            return 0;
         switch (c) {
         case '<': case '>': case ':': case '"': case '\\': case '|': case '?': case '*':
             return 0;

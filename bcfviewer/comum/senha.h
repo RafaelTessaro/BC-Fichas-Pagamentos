@@ -75,6 +75,10 @@ void senha_apagar(senha_dados *d);
  * Tentativas erradas (agente): guarda as horas das últimas 5 falhas (de qualquer endereço). Bloqueado = as 5
  * últimas falhas cabem em 5 minutos e ainda não passaram 5 minutos da última. 'agora_ms' é um relógio monotônico
  * em milissegundos (no Windows, rede_agora_ms() = GetTickCount64()).
+ *
+ * Com várias conexões em paralelo, o agente conta a falha ANTES de mandar o DESAFIO de situação 0 (dentro da mesma
+ * trava que confere tentativas_bloqueado) e só a desfaz (tentativas_desfazer) se a entrada der certo: assim nunca
+ * há mais tentativas em andamento do que o limite deixa. Nada aqui tem trava: quem usa de várias linhas protege.
  */
 #define TENTATIVAS_MAX       5
 #define TENTATIVAS_JANELA_MS 300000u
@@ -86,6 +90,9 @@ typedef struct tentativas {
 
 void tentativas_iniciar(tentativas *t);
 void tentativas_falhou(tentativas *t, uint64_t agora_ms);
+/* Tira a falha contada com tentativas_falhou(t, hora_ms) (a mais nova com essa hora). Se ela já saiu da lista
+ * (vieram 5 falhas depois), não faz nada. */
+void tentativas_desfazer(tentativas *t, uint64_t hora_ms);
 /* 1 = responda situação 2 (muitas tentativas erradas) a qualquer OLÁ. */
 int tentativas_bloqueado(const tentativas *t, uint64_t agora_ms);
 

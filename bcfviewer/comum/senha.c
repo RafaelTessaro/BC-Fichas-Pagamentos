@@ -230,6 +230,18 @@ void tentativas_falhou(tentativas *t, uint64_t agora_ms)
     t->horas[TENTATIVAS_MAX - 1] = agora_ms;
 }
 
+void tentativas_desfazer(tentativas *t, uint64_t hora_ms)
+{
+    for (unsigned i = t->n; i-- > 0;) {
+        if (t->horas[i] == hora_ms) {
+            memmove(t->horas + i, t->horas + i + 1, (t->n - 1 - i) * sizeof(t->horas[0]));
+            t->n--;
+            t->horas[t->n] = 0;
+            return;
+        }
+    }
+}
+
 int tentativas_bloqueado(const tentativas *t, uint64_t agora_ms)
 {
     uint64_t primeira, ultima;

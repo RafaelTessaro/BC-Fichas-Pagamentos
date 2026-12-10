@@ -21,8 +21,10 @@ CFLAGS_BASE := -std=gnu11 -Wall -Wextra $(MINIZ_DEFS) -MMD -MP
 CFLAGS_WIN  := $(CFLAGS_BASE) -Os -ffunction-sections -fdata-sections \
                -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DUNICODE -D_UNICODE
 LDFLAGS_WIN := -s -static -Wl,--gc-sections
-LIBS_WIN    := -lws2_32 -liphlpapi -lbcrypt -lgdi32 -luser32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 \
-               -loleaut32 -luuid -lshlwapi -ladvapi32 -lkernel32
+# Sem -lbcrypt nem -liphlpapi: bcrypt.dll e iphlpapi.dll não são KnownDLLs e são carregadas de <system32> na hora
+# (dll_do_sistema em comum/aleatorio.c), para uma DLL plantada ao lado do .exe não entrar no lugar.
+LIBS_WIN    := -lws2_32 -lgdi32 -luser32 -lcomctl32 -lcomdlg32 -lshell32 -lole32 -loleaut32 -luuid -lshlwapi \
+               -ladvapi32 -lkernel32
 LIBS_AGENTE ?= $(LIBS_WIN)
 LIBS_VIEWER ?= $(LIBS_WIN)
 CFLAGS_LINUX := $(CFLAGS_BASE) -O2 -g

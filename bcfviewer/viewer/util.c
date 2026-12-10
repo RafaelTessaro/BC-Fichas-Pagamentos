@@ -126,6 +126,14 @@ void formatar_bytes(wchar_t *s, size_t cap, uint64_t n)
     }
 }
 
+void maquina_rotulo(wchar_t *s, size_t cap, const wchar_t *nome, const wchar_t *endereco)
+{
+    if (!nome || !nome[0] || wcscmp(nome, endereco) == 0)
+        formatar(s, cap, L"%ls", endereco);
+    else
+        formatar(s, cap, L"%ls (%ls)", nome, endereco);
+}
+
 /* ======================== DPI e fonte ======================== */
 
 typedef UINT(WINAPI *dpi_janela_t)(HWND);

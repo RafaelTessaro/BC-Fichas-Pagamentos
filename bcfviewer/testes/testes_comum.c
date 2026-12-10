@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../comum/aleatorio.h"
 #include "../comum/bytes.h"
@@ -682,6 +683,43 @@ static void teste_tentativas(void)
     CONFERIR(tentativas_bloqueado(&t, base + 300000));
     /* relógio "voltou": na dúvida, bloqueado */
     CONFERIR(tentativas_bloqueado(&t, base));
+
+    /* tentativas_desfazer: tira só a falha daquela hora (a mais nova, se houver duas) e mantém a ordem */
+    tentativas_iniciar(&t);
+    for (int i = 0; i < 4; i++)
+        tentativas_falhou(&t, base + (uint64_t)i * 1000);
+    tentativas_falhou(&t, base + 5000);
+    CONFERIR(tentativas_bloqueado(&t, base + 5000));
+    tentativas_desfazer(&t, base + 2000);
+    IGUAL(t.n, 4u);
+    CONFERIR(!tentativas_bloqueado(&t, base + 5000));
+    CONFERIR(t.horas[0] == base && t.horas[1] == base + 1000 && t.horas[2] == base + 3000
+             && t.horas[3] == base + 5000);
+    tentativas_desfazer(&t, base + 2000); /* não está mais lá: nada muda */
+    IGUAL(t.n, 4u);
+    tentativas_falhou(&t, base + 5000);
+    IGUAL(t.n, 5u);
+    tentativas_desfazer(&t, base + 5000);
+    CONFERIR(t.n == 4u && t.horas[3] == base + 5000);
+    tentativas_iniciar(&t);
+    tentativas_desfazer(&t, base); /* lista vazia */
+    IGUAL(t.n, 0u);
+    /* Como o agente usa com conexões em paralelo: conta ANTES do DESAFIO e desfaz só quem entrou. Com 5 em
+     * andamento ao mesmo tempo, a sexta já é recusada; quando uma delas entra com a senha certa, libera. */
+    tentativas_iniciar(&t);
+    for (int i = 0; i < 5; i++) {
+        CONFERIR(!tentativas_bloqueado(&t, base + (uint64_t)i));
+        tentativas_falhou(&t, base + (uint64_t)i);
+    }
+    CONFERIR(tentativas_bloqueado(&t, base + 5));
+    tentativas_desfazer(&t, base + 2);
+    CONFERIR(!tentativas_bloqueado(&t, base + 6));
+    /* a falha desfeita já tinha saído da lista (vieram outras 5 depois): nada muda */
+    tentativas_iniciar(&t);
+    for (int i = 0; i < 6; i++)
+        tentativas_falhou(&t, base + (uint64_t)i * 100);
+    tentativas_desfazer(&t, base);
+    CONFERIR(t.n == 5u && t.horas[0] == base + 100 && tentativas_bloqueado(&t, base + 500));
 }
 
 /* ======================== Aperto de mão ======================== */
@@ -973,14 +1011,38 @@ static void teste_aperto_senha_errada(void)
     sessao_limpar(&a.s);
     ligacao_fim(&lig);
 
-    /* Os 4 bytes no fio são FE FF FF FF. */
-    ligacao_iniciar(&lig, 5000);
-    aperto(&lig, &v, &a, 0, "outra-senha-errada", &d, &bv);
-    sessao_limpar(&v);
-    sessao_limpar(&a.s);
-    ligacao_fim(&lig);
-    gravar_u32(fe, QUADRO_SENHA_ERRADA);
-    CONFERIR(fe[0] == 0xFE && fe[1] == 0xFF && fe[2] == 0xFF && fe[3] == 0xFF);
+    /* Os 4 bytes que o agente põe no fio (lig.av) depois de uma senha errada são FE FF FF FF, e nada mais: o lado do
+     * viewer é feito à mão para os bytes ficarem no cano sem ninguém ler. */
+    {
+        uint8_t k[32], k_va[32], k_av[32], q[QUADRO_CABECALHO + MSG_ENTRAR_TAM], nonce[24];
+        linha_t linha;
+        memset(&a, 0, sizeof(a));
+        ligacao_iniciar(&lig, 5000);
+        a.lig = &lig;
+        a.situacao = 0;
+        senha_de_teste(&a.senha);
+        linha_criar(&linha, agente_linha, &a);
+        IGUAL(sessao_viewer_iniciar(&v, &lig.iov, &d), BCF_OK);
+        IGUAL(cano_tamanho(&lig.av), 0); /* o DESAFIO já foi lido */
+        senha_derivar_k(k, "outra-senha-errada", 18, d.sal, d.nb_blocks, d.nb_passes);
+        sessao_calcular_chaves(k, v.dh, v.th, k_va, k_av);
+        msg_entrar_montar(q + QUADRO_CABECALHO);
+        gravar_u32(q, 16 + MSG_ENTRAR_TAM);
+        memset(nonce, 0, sizeof(nonce));
+        crypto_aead_lock(q + QUADRO_CABECALHO, q + 4, k_va, nonce, q, 4, q + QUADRO_CABECALHO, MSG_ENTRAR_TAM);
+        cano_por(&lig.va, q, sizeof(q));
+        linha_esperar(&linha);
+        IGUAL(a.r_entrada, BCF_ERRO_SENHA);
+        IGUAL(cano_tamanho(&lig.av), 4);
+        memset(fe, 0, sizeof(fe));
+        espiar_quadro(&lig.av, fe, sizeof(fe));
+        CONFERIR(fe[0] == 0xFE && fe[1] == 0xFF && fe[2] == 0xFF && fe[3] == 0xFF);
+        crypto_wipe(k, sizeof(k));
+        sessao_limpar(&v);
+        sessao_limpar(&a.s);
+        senha_apagar(&a.senha);
+        ligacao_fim(&lig);
+    }
 
     /* Agente: primeiro quadro decifra mas o conteúdo é diferente de ENTRAR "BCF Viewer" = senha errada. */
     {
@@ -1852,6 +1914,51 @@ static void teste_tela_hostil(void)
     free(quadro);
 }
 
+/* TELA válida no formato, mas com 65 535 retângulos sólidos da tela inteira (1 MB de mensagem): sem o limite de área
+ * (2 telas), o viewer ficaria uns 2 minutos pintando. Tem de ser recusada logo. */
+static void teste_tela_bomba(void)
+{
+    const uint16_t l = 1920, a = 1080;
+    const unsigned q = 65535;
+    size_t n = MSG_TELA_CABECALHO + (size_t)q * (MSG_TELA_RET_CABECALHO + 3);
+    uint8_t *t = malloc(n), *quadro = imagem_nova(l, a);
+    clock_t t0;
+    double segundos;
+    if (!CONFERIR(t && quadro)) {
+        free(t);
+        free(quadro);
+        return;
+    }
+    msg_tela_vazia_montar(t, l, a);
+    gravar_u16(t + 5, (uint16_t)q);
+    for (unsigned i = 0; i < q; i++) {
+        uint8_t *p = t + MSG_TELA_CABECALHO + (size_t)i * (MSG_TELA_RET_CABECALHO + 3);
+        gravar_u16(p, 0);
+        gravar_u16(p + 2, 0);
+        gravar_u16(p + 4, l);
+        gravar_u16(p + 6, a);
+        p[8] = TELA_CODIF_SOLIDA;
+        gravar_u32(p + 9, 3);
+        p[13] = (uint8_t)i;
+        p[14] = 1;
+        p[15] = 2;
+    }
+    t0 = clock();
+    IGUAL(tela_aplicar_retangulos(quadro, l, a, t, n), BCF_ERRO_PROTOCOLO);
+    segundos = (double)(clock() - t0) / CLOCKS_PER_SEC;
+    if (!CONFERIR(segundos < 2.0))
+        printf("  tela-bomba levou %.1f s\n", segundos);
+    /* o limite é de 2 telas de pixels: 2 retângulos da tela inteira passam, 3 não */
+    gravar_u16(t + 5, 2);
+    IGUAL(tela_aplicar_retangulos(quadro, l, a, t, MSG_TELA_CABECALHO + 2 * (MSG_TELA_RET_CABECALHO + 3)), BCF_OK);
+    CONFERIR(quadro[0] == 1 && quadro[1] == 1 && quadro[2] == 2);
+    gravar_u16(t + 5, 3);
+    IGUAL(tela_aplicar_retangulos(quadro, l, a, t, MSG_TELA_CABECALHO + 3 * (MSG_TELA_RET_CABECALHO + 3)),
+          BCF_ERRO_PROTOCOLO);
+    free(t);
+    free(quadro);
+}
+
 /* ======================== Procura ======================== */
 
 static void teste_procura(void)
@@ -1921,7 +2028,10 @@ static void teste_caminho(void)
         "AUXILIAR", "NULO.txt", "COMA", "a/conx.d/b", "\xe6\x97\xa5\xe6\x9c\xac/\xe3\x83\x95.txt",
         "\xf0\x9f\x98\x80.png", "COM\xc2\xb9x", "COM\xc2\xb4", " a", "a b", "_", "-", "a.b.c", "x/.y",
         "#$%&'()+,;=@[]^`{}~!", "LPT", "PRNX", "CO", "CON_", "foo/COMX/bar", "a\xc2\xa0" /* NBSP no fim */,
-        "\xc2\xa0", "\xe2\x80\x8b", "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/"
+        "\xc2\xa0", "\xe2\x80\x8b",
+        /* vizinhos dos controles de direção (U+200D, U+2010, U+2029, U+202F, U+2065, U+206A, U+2081): aceitos */
+        "a\xe2\x80\x8d" "b", "a\xe2\x80\x90" "b", "a\xe2\x80\xa9" "b", "a\xe2\x80\xaf" "b", "a\xe2\x81\xa5" "b",
+        "a\xe2\x81\xaa" "b", "a\xe2\x82\x81" "b", "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/"
         "30/31/32",
     };
     static const char *invalidos[] = {
@@ -1933,6 +2043,11 @@ static void teste_caminho(void)
         "CON .txt", "con  ", "a/con.d/b", "\xff", "a\xc3", "\xc0\xaf", "\xed\xa0\x80", "\xf4\x90\x80\x80",
         "\xe2\x82", "\x80", "a/b/", "//", "a/ /b", "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/"
         "25/26/27/28/29/30/31/32/33",
+        /* controles de direção do texto: U+202E ("fatura\u202Efdp.exe" aparece como "faturaexe.pdf"), U+200E,
+         * U+200F, U+202A-U+202D, U+2066-U+2069, em qualquer parte */
+        "fatura\xe2\x80\xae" "fdp.exe", "\xe2\x80\x8e" "a", "a\xe2\x80\x8f", "a\xe2\x80\xaa" "b", "a\xe2\x80\xab" "b",
+        "a\xe2\x80\xac" "b", "a\xe2\x80\xad" "b", "a\xe2\x81\xa6" "b", "a\xe2\x81\xa7" "b", "a\xe2\x81\xa8" "b",
+        "a\xe2\x81\xa9" "b", "pasta/a\xe2\x80\xae" "b.txt",
     };
     char grande[1100];
 
@@ -2879,6 +2994,61 @@ static void teste_transf_enviador(void)
     transf_enviador_liberar(&e);
 }
 
+/* TRANSF_CANCELAR vai para o receptor E para o enviador do mesmo lado (como no agente e no viewer): com os dois
+ * ativos ao mesmo tempo, só desfaz a transferência daquele id; a do outro sentido continua. */
+static void teste_transf_cancelar_dois_sentidos(void)
+{
+    static const uint8_t conteudo[100] = {7};
+    transf_item itens[1] = {{100, 0, "a.bin"}};
+    const uint32_t ID_REC = 5, ID_ENV = 0xC0000001u;
+    for (int caso = 0; caso < 2; caso++) {
+        roteiro rt;
+        fonte_mem fm;
+        transf_fonte tf;
+        transf_enviador e;
+        transf_evento ev_env;
+        uint8_t b[MSG_TRANSF_CANCELAR_MAX], *q;
+        size_t m, nq;
+        uint32_t cancelado = caso == 0 ? ID_REC : ID_ENV;
+
+        rt_iniciar(&rt);
+        IGUAL(rt_inicio(&rt, ID_REC, 1, 3), BCF_OK);
+        IGUAL(rt_item(&rt, ID_REC, 0, 3, 0, "x.txt"), BCF_OK);
+        fm_iniciar(&fm, &tf);
+        fm.conteudo[0] = conteudo;
+        fm.tam[0] = 100;
+        fm.pedaco = 10;
+        transf_enviador_iniciar(&e);
+        IGUAL(transf_enviador_comecar(&e, &tf, ID_ENV, TRANSF_MOTIVO_SOLTAR, 1, 1, itens, 1), BCF_OK);
+        for (int i = 0; i < 3; i++)
+            IGUAL(transf_enviador_proxima(&e, &q, &nq), 1);
+        CONFERIR(rt.r.ativo && transf_enviador_ativo(&e));
+
+        /* o lado recebe TRANSF_CANCELAR(cancelado) e passa para os dois, como o agente faz */
+        m = msg_transf_cancelar_montar(b, cancelado, "parou");
+        IGUAL(transf_receptor_mensagem(&rt.r, b, m, &rt.ev), BCF_OK);
+        IGUAL(transf_enviador_mensagem(&e, b, m, &ev_env), BCF_OK);
+        if (caso == 0) {
+            /* era do receptor: só ele é desfeito */
+            CONFERIR(rt.ev.tipo == TRANSF_EV_CANCELADA && rt.ev.id == ID_REC && !rt.r.ativo);
+            CONFERIR(rt.dm.desistiu == 1 && rt.dm.n == 0);
+            CONFERIR(ev_env.tipo == TRANSF_EV_NADA && transf_enviador_ativo(&e) && fm.aberto >= 0);
+            IGUAL(transf_enviador_proxima(&e, &q, &nq), 1); /* o envio segue */
+        } else {
+            /* era do enviador: só ele para */
+            CONFERIR(ev_env.tipo == TRANSF_EV_CANCELADA && ev_env.id == ID_ENV && !transf_enviador_ativo(&e));
+            CONFERIR(fm.aberto == -1);
+            CONFERIR(rt.ev.tipo != TRANSF_EV_FALHOU && rt.r.ativo && rt.dm.desistiu == 0 && rt.ev.n_resposta == 0);
+            IGUAL(rt_dados(&rt, ID_REC, 3), BCF_OK); /* o recebimento segue */
+            IGUAL(rt_fim(&rt, ID_REC), BCF_OK);
+            IGUAL(rt.ev.tipo, TRANSF_EV_TERMINOU);
+        }
+        transf_enviador_liberar(&e);
+        transf_receptor_encerrar(&rt.r);
+        dm_limpar_itens(&rt.dm);
+    }
+}
+
 /* ======================== Textos ======================== */
 
 static void teste_textos(void)
@@ -2915,6 +3085,7 @@ int main(int argc, char **argv)
     teste_tela_ladrilhos();
     teste_tela_limite();
     teste_tela_hostil();
+    teste_tela_bomba();
     teste_procura();
     teste_caminho();
     teste_mensagens_area();
@@ -2922,6 +3093,7 @@ int main(int argc, char **argv)
     teste_transf_ida_e_volta();
     teste_transf_receptor();
     teste_transf_enviador();
+    teste_transf_cancelar_dois_sentidos();
     teste_textos();
 
     printf("%d verificações, %d falhas\n", total_conferidos, total_falhas);
