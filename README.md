@@ -295,6 +295,12 @@ caixas), reimpressão, devolução e fechamento abrem em menos de 0,2 s (teste `
   `-wal` volta a zero (e nunca passa de 4 MB parado); fotos sem uso e fichas salvas em arquivo não acumulam
   (ficam só as 300 últimas); as cópias de segurança são as 15 últimas.
 
+### Acesso remoto (BCF Viewer)
+
+Para ver e controlar as máquinas de fichas a partir de um PC, só na rede local, há o **BCF Viewer** (pasta
+`bcfviewer/`): um agente minúsculo em cada máquina e um programa no PC, com senha própria, copiar e colar texto e
+arquivos e arrastar arquivos do PC para a máquina. Veja [bcfviewer/README.md](bcfviewer/README.md).
+
 ## Para quem for mexer no código
 
 - **.NET 10** + **Avalonia 11** (interface), **SQLite** (banco), **SkiaSharp** (desenho das fichas).

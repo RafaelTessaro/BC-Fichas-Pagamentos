@@ -289,7 +289,7 @@ int sessao_soltar(sessao_v *sv, lista_pc *l, uint16_t x, uint16_t y)
         r = BCF_ERRO;
     } else {
         /* Faixa própria para os ids de "soltar" (ver g_geracao em area.c). */
-        if (++sv->ui.soltar_id < 0xC0000001u)
+        if (++sv->ui.soltar_id < 0xC0000001u)   /* também quando dá a volta em 0xFFFFFFFF */
             sv->ui.soltar_id = 0xC0000001u;
         sv->fonte_ctx.lista = l;
         r = transf_enviador_comecar(&sv->env, &sv->fonte, sv->ui.soltar_id, TRANSF_MOTIVO_SOLTAR, x, y, l->itens, l->n);

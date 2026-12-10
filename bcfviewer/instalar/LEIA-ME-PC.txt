@@ -1,0 +1,33 @@
+﻿BCF VIEWER - PROGRAMA DO PC
+===========================
+
+O BCF Viewer é o acesso remoto interno das máquinas de fichas. Este é o programa do PC (Windows 7 ou mais novo).
+Nas máquinas de fichas vai o agente (pacote BCFViewer-Agente-tablet, com o instalar.cmd).
+
+USAR
+----
+1. Ligue o PC na MESMA rede das máquinas (o Wi-Fi do evento ou a rede da empresa).
+2. Abra o BCFViewer.exe (não precisa instalar; pode deixar numa pasta ou na Área de Trabalho). Se o Windows
+   perguntar sobre o firewall, permita para "Redes privadas".
+3. Ele procura as máquinas sozinho e mostra a lista (nome, endereço e se está livre ou em uso). Se não aparecer,
+   clique em "Procurar máquinas" ou digite o endereço da máquina e clique em "Conectar".
+4. Dê dois cliques na máquina e digite a senha do BCF Viewer (a que foi escolhida na instalação do agente).
+   Marque "Lembrar a senha" para não digitar de novo enquanto o programa estiver aberto.
+5. A tela da máquina abre numa janela. O mouse e o teclado vão para a máquina enquanto essa janela estiver em foco.
+
+ARQUIVOS E ÁREA DE TRANSFERÊNCIA (como no TeamViewer)
+-----------------------------------------------------
+- Copiar e colar: copie (Ctrl+C) um texto ou arquivos no PC e cole (Ctrl+V) na máquina, ou o contrário. O arquivo
+  só é copiado na hora em que você cola.
+- Arrastar: arraste arquivos do PC e solte dentro da janela da máquina. Eles vão para a pasta que estiver embaixo
+  do mouse na máquina; se não houver pasta ali, vão para a Área de Trabalho da máquina.
+
+MENUS DA JANELA DA MÁQUINA
+--------------------------
+- Máquina: Enviar Ctrl+Alt+Del, Atualizar a tela, Desconectar.
+- Ver: Ajustar à janela, Tamanho real, Só ver (para olhar sem mexer).
+
+SEGURANÇA
+---------
+Só funciona na rede local (endereços como 192.168.x.x e 10.x.x.x); nada passa pela internet. A senha nunca passa
+pela rede e a tela e os arquivos vão cifrados.

@@ -176,6 +176,11 @@ caractere de controle ou `<>:"\|?*`, parte que termina em ponto ou espaço, ou n
 uma função só em `comum/` (`caminho_relativo_valido`), usada pelos dois lados antes de criar qualquer arquivo. As
 pastas aparecem como item próprio (flag pasta, tamanho 0) antes dos arquivos de dentro.
 
+**Ids e gerações.** Cada lado escolhe os seus: os do **viewer têm o bit 31 ligado** (0x80000000 a 0xFFFFFFFF) e
+os do **agente, desligado** (1 a 0x7FFFFFFF; 0 nunca é usado). O id de uma transferência é sempre de quem manda os
+arquivos (no motivo 0, a geração que quem copiou anunciou). Como TRANSF_CANCELAR só traz o id e vai para o receptor
+e para o enviador, as faixas separadas impedem que um cancelamento num sentido desfaça a transferência do outro.
+
 **Uma transferência.** Quem manda envia TRANSF_INICIO, depois, para cada item na ordem, TRANSF_ITEM seguido de
 TRANSF_DADOS que somam exatamente o tamanho do item (nenhum para pasta ou arquivo vazio), e por fim TRANSF_FIM. Quem
 recebe grava numa pasta temporária própria (`%TEMP%\BCFViewer\<sessão>-<id>\`, com um número de sessão único no processo), confere quantidade, tamanhos e total (diferente

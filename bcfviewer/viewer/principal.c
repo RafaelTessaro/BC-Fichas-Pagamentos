@@ -52,6 +52,7 @@ static HWND g_rotulo, g_lista, g_vazio, g_rotulo_end, g_endereco, g_bt_conectar,
 static HFONT g_fonte = NULL;
 static UINT g_dpi = 96;
 static HANDLE g_linha_procura = NULL;
+static HWND g_foco = NULL;   /* controle com o foco quando a janela principal deixou de estar ativa */
 
 typedef struct maquina_achada {
     uint32_t ip;
@@ -665,6 +666,16 @@ static LRESULT CALLBACK principal_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
     }
+    case WM_ACTIVATE:
+        /* Como num diálogo: o foco volta para o controle onde estava (senão ficaria na própria janela). */
+        if (LOWORD(wp) == WA_INACTIVE) {
+            HWND f = GetFocus();
+            if (f && IsChild(h, f))
+                g_foco = f;
+        } else {
+            SetFocus(g_foco && IsWindowVisible(g_foco) ? g_foco : g_endereco);
+        }
+        return 0;
     case WM_BCF_PROCURA:
         procura_terminou((procura_resultado *)lp);
         return 0;

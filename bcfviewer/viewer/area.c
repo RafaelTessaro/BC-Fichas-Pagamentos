@@ -42,10 +42,10 @@ static UINT g_cf_excluir = 0;    /* "ExcludeClipboardContentFromMonitorProcessin
 /* Lista da última geração copiada no PC (lida também pelas linhas leitoras ao responder PEDIR_ARQUIVOS). */
 static CRITICAL_SECTION g_trava_lista;
 static lista_pc *g_lista = NULL;
-/* As gerações do PC começam em 0x40000001: o TRANSF_CANCELAR só traz o id (sem dizer o sentido) e vai para o
- * receptor e para o enviador; com faixas diferentes, o id do que o PC manda nunca é igual ao das gerações da
- * máquina (que começam baixas), e um cancelamento num sentido não desfaz a transferência do outro. */
-static uint32_t g_geracao = 0x40000000u;
+/* Ids do viewer com o bit 31 ligado (os do agente, desligado; PROTOCOLO.md, seção 6): o TRANSF_CANCELAR só traz o
+ * id e vai para o receptor e para o enviador, e assim um cancelamento num sentido não desfaz a transferência do
+ * outro. Gerações do PC: 0x80000001 a 0xBFFFFFFF; ids de "soltar": 0xC0000001 a 0xFFFFFFFF (sessao_rede.c). */
+static uint32_t g_geracao = 0x80000000u;
 
 /* Arquivos copiados numa máquina e oferecidos na área de transferência do PC. */
 static struct {
@@ -187,8 +187,8 @@ static void mandar_arquivos(wchar_t **caminhos, uint32_t n)
     SetCursor(antes);
 
     EnterCriticalSection(&g_trava_lista);
-    if (++g_geracao < 0x40000001u || g_geracao >= 0xC0000000u)
-        g_geracao = 0x40000001u;
+    if (++g_geracao < 0x80000001u || g_geracao >= 0xC0000000u)
+        g_geracao = 0x80000001u;
     g = g_geracao;
     if (l)
         l->geracao = g;

@@ -1023,7 +1023,7 @@ static void passo_arquivos(cliente *cl)
 {
     static const char um[] = "Primeiro arquivo do teste e2e do BCF Viewer\r\n";
     static const char dentro[] = "Arquivo dentro da pasta (ação)\r\n";
-    const uint32_t G = 0x00E2E001u;
+    const uint32_t G = 0x80E2E001u;   /* ids do viewer têm o bit 31 ligado */
     uint8_t *dois = malloc(300000), *q = NULL;
     const uint8_t *dados[4];
     size_t tamanhos[4], nq, nt;
@@ -1224,7 +1224,8 @@ static void passo_soltar(cliente *cl)
     pt = ponto_da_area_de_trabalho(cl->bv.largura, cl->bv.altura, classe8, sizeof(classe8));
     info("soltando em (%ld, %ld), janela embaixo: %s", pt.x, pt.y, classe8);
 
-    r1 = transferir(cl, 5001, TRANSF_MOTIVO_SOLTAR, (uint16_t)pt.x, (uint16_t)pt.y, &item, 1, dados, tamanhos, texto);
+    r1 = transferir(cl, 0xC0005001u, TRANSF_MOTIVO_SOLTAR, (uint16_t)pt.x, (uint16_t)pt.y, &item, 1, dados, tamanhos,
+                    texto);
     if (r1 != TRANSF_FEITO)
         falhou(10, "soltar: situação %d (%s)", r1, r1 >= 0 ? texto : "sem resposta");
     else if (strcmp(texto, "Área de Trabalho") != 0)
@@ -1235,7 +1236,8 @@ static void passo_soltar(cliente *cl)
         ok(10, "arquivo solto apareceu na Área de Trabalho (%s)", nome);
 
     /* De novo, com o mesmo nome: tem de virar "nome (2).txt". */
-    r2 = transferir(cl, 5002, TRANSF_MOTIVO_SOLTAR, (uint16_t)pt.x, (uint16_t)pt.y, &item, 1, dados, tamanhos, texto);
+    r2 = transferir(cl, 0xC0005002u, TRANSF_MOTIVO_SOLTAR, (uint16_t)pt.x, (uint16_t)pt.y, &item, 1, dados, tamanhos,
+                    texto);
     if (r1 == TRANSF_FEITO) {
         if (r2 == TRANSF_FEITO && arquivo_igual(c2, dados[0], tamanhos[0]) && arquivo_igual(c1, dados[0], tamanhos[0]))
             ok(10, "o mesmo nome de novo virou \"bcfv-e2e-soltar-%s (2).txt\" sem apagar o primeiro", hx);

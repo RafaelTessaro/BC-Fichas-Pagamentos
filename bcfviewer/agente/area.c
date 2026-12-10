@@ -68,13 +68,18 @@ static int abrir_area(void)
 static uint32_t proxima_geracao(void)
 {
     if (!g_geracao_pronta) {
-        /* Começa num número aleatório: fica difícil coincidir com a geração do PC (TRANSF_CANCELAR vai para os
-         * dois lados da transferência). */
+        /* Começa num número aleatório (só para não repetir de uma execução para a outra). */
         if (aleatorio(&g_geracao, sizeof(g_geracao)) != BCF_OK)
             g_geracao = GetTickCount();
         g_geracao_pronta = 1;
     }
-    return ++g_geracao;
+    /* Os ids do agente têm o bit 31 desligado e nunca são 0; os do viewer, ligado (PROTOCOLO.md, seção 6): o
+     * TRANSF_CANCELAR só traz o id e vai para o receptor e para o enviador, e assim nunca desfaz a transferência
+     * do outro sentido. */
+    g_geracao = (g_geracao + 1) & 0x7FFFFFFFu;
+    if (g_geracao == 0)
+        g_geracao = 1;
+    return g_geracao;
 }
 
 static void pastas_guardar(wchar_t *caminho)

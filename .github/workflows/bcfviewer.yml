@@ -62,6 +62,60 @@ jobs:
           & .\compilados\e2e.exe
           if ($LASTEXITCODE -ne 0) { throw "e2e falhou ($LASTEXITCODE)" }
 
+      - name: Instaladores do tablet (instalar, conferir, trocar a senha, desinstalar)
+        shell: powershell
+        env:
+          BCFV_SEM_PAUSA: '1'
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $p = "$env:RUNNER_TEMP\pacote tablet (1)"   # com espaço e "(1)", como fica ao baixar o ZIP duas vezes
+          New-Item -ItemType Directory -Force $p | Out-Null
+          Copy-Item .\compilados\BCFViewerAgente.exe $p
+          Copy-Item .\bcfviewer\instalar\* $p
+          $erros = @()
+          # A senha vem pela entrada padrão: o agente lê duas linhas quando a entrada não é um console.
+          "senha-do-ci-123`r`nsenha-do-ci-123`r`n" | cmd /c "`"$p\instalar.cmd`""
+          if ($LASTEXITCODE -ne 0) { $erros += "instalar.cmd saiu com $LASTEXITCODE" }
+          $dat = 'C:\BCFViewer\dados\senha.dat'
+          if (-not (Test-Path $dat) -or (Get-Item $dat).Length -ne 61) { $erros += 'senha.dat não ficou com 61 bytes' }
+          else {
+            $sids = (Get-Acl $dat).Access | ForEach-Object {
+              $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique
+            if (($sids -join ',') -ne 'S-1-5-18,S-1-5-32-544') { $erros += "senha.dat legível por: $($sids -join ', ')" }
+          }
+          cmd /c 'schtasks /Query /TN "BCF Viewer Agente" >nul 2>&1'
+          if ($LASTEXITCODE -ne 0) { $erros += 'a tarefa agendada não foi criada' }
+          $regra = netsh advfirewall firewall show rule name="BCF Viewer Agente" verbose | Out-String
+          if ($regra -notmatch 'LocalSubnet') { $erros += 'a regra do firewall não está limitada à rede local' }
+          $rodando = $false
+          for ($i = 0; $i -lt 30 -and -not $rodando; $i++) {
+            $rodando = [bool](Get-Process BCFViewerAgente -ErrorAction SilentlyContinue); Start-Sleep -Milliseconds 500 }
+          if (-not $rodando) { $erros += 'a tarefa não ligou o agente' }
+          else {
+            $u = New-Object System.Net.Sockets.UdpClient
+            $u.Client.ReceiveTimeout = 3000
+            $pedido = [Text.Encoding]::ASCII.GetBytes('BCFV?') + [byte[]](1, 1, 2, 3, 4, 5, 6, 7, 8)
+            [void]$u.Send($pedido, $pedido.Length, '127.0.0.1', 5960)
+            $de = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+            try {
+              $r = $u.Receive([ref]$de)
+              if ([Text.Encoding]::ASCII.GetString($r, 0, 5) -ne 'BCFV!') { $erros += 'resposta da procura errada' }
+              else { Write-Host "o agente instalado respondeu à procura ($($r.Length) bytes)" }
+            } catch { $erros += 'o agente instalado não respondeu à procura' }
+            $u.Close()
+          }
+          "outra-senha-456`r`noutra-senha-456`r`n" | cmd /c "`"$p\trocar-senha.cmd`""
+          if ($LASTEXITCODE -ne 0) { $erros += "trocar-senha.cmd saiu com $LASTEXITCODE" }
+          elseif ((Get-Acl $dat).Access.Count -ne 2) { $erros += 'a senha trocada perdeu a proteção do senha.dat' }
+          cmd /c "`"$p\desinstalar.cmd`""
+          if ($LASTEXITCODE -ne 0) { $erros += "desinstalar.cmd saiu com $LASTEXITCODE" }
+          if (Test-Path 'C:\BCFViewer') { $erros += 'a pasta C:\BCFViewer ficou' }
+          cmd /c 'schtasks /Query /TN "BCF Viewer Agente" >nul 2>&1'
+          if ($LASTEXITCODE -eq 0) { $erros += 'a tarefa agendada ficou' }
+          if (Get-Process BCFViewerAgente -ErrorAction SilentlyContinue) { $erros += 'o agente continuou rodando' }
+          if ($erros) { $erros | ForEach-Object { Write-Host "FALHOU: $_" }; exit 1 }
+          Write-Host 'instaladores OK'
+
       - name: Registro do agente no teste
         if: always()
         shell: powershell
