@@ -578,6 +578,10 @@ static int ts_conectar(teste_sessao *ts, const char *senha, int lembrar)
 {
     char *s8 = NULL;
     size_t n = 0;
+    if (ts->sv->linha_leitora) {
+        info("(a conexão anterior desta sessão ainda não terminou: não dá para conectar de novo)");
+        return BCF_ERRO;
+    }
     if (senha) {
         n = strlen(senha);
         s8 = malloc(n + 1);
@@ -589,20 +593,25 @@ static int ts_conectar(teste_sessao *ts, const char *senha, int lembrar)
     return sessao_conectar(ts->sv, s8, n, lembrar);
 }
 
-/* Depois do EV_FIM: espera a linha leitora (como tratar_fim em sessao_janela.c). */
-static void ts_juntar(teste_sessao *ts)
+/* Depois do EV_FIM: espera a linha leitora (como tratar_fim em sessao_janela.c). 0 = não terminou. */
+static int ts_juntar(teste_sessao *ts)
 {
     if (ts->sv->linha_leitora) {
-        if (WaitForSingleObject(ts->sv->linha_leitora, 15000) != WAIT_OBJECT_0)
+        if (WaitForSingleObject(ts->sv->linha_leitora, 15000) != WAIT_OBJECT_0) {
             info("(a linha leitora não terminou em 15 s)");
+            return 0;
+        }
         CloseHandle(ts->sv->linha_leitora);
         ts->sv->linha_leitora = NULL;
     }
+    return 1;
 }
 
-/* Fecha (se preciso), espera o EV_FIM e libera tudo. */
+/* Fecha (se preciso), espera o EV_FIM e libera tudo. Uma sessão cuja linha não termina fica (o processo acaba com
+ * ela): liberar com a linha rodando derrubaria o teste. */
 static void ts_liberar(teste_sessao *ts)
 {
+    int acabou;
     if (!ts)
         return;
     if (ts->sv->linha_leitora) {
@@ -614,11 +623,13 @@ static void ts_liberar(teste_sessao *ts)
             e = esperar(ts, EV_FIM, 5000);
         }
         evento_liberar(e);
-        ts_juntar(ts);
     }
+    acabou = ts_juntar(ts);
     for (int i = 0; i < SESSOES_MAX; i++)
         if (g_ts[i] == ts)
             g_ts[i] = NULL;
+    if (!acabou)
+        return;
     evento_liberar(ts->ini);
     sessao_liberar(ts->sv);
     free(ts);
@@ -1152,6 +1163,20 @@ fim:
     return 0;
 }
 
+/* Espera a linha do agente falso e libera f; se ela não terminar, f fica (a linha ainda usa). */
+static void falso_esperar(HANDLE linha, falso *f)
+{
+    if (linha && WaitForSingleObject(linha, 45000) != WAIT_OBJECT_0) {
+        info("(a linha do agente falso não terminou em 45 s)");
+        CloseHandle(linha);
+        return;
+    }
+    if (linha)
+        CloseHandle(linha);
+    crypto_wipe(&f->sd, sizeof(f->sd));
+    free(f);
+}
+
 /* Escuta numa porta livre entre 5961 e 5999. */
 static SOCKET falso_escutar(uint16_t *porta)
 {
@@ -1172,38 +1197,50 @@ static SOCKET falso_escutar(uint16_t *porta)
 static void caso_argon(SOCKET escuta, uint16_t porta, const char *descricao, uint32_t blocos, uint32_t passadas,
                        const senha_dados *base, const char *senha, int esperado_entrar)
 {
-    falso f;
+    falso *pf = calloc(1, sizeof(falso)), f;
     HANDLE linha;
     teste_sessao *ts;
     evento_v *e;
     uint64_t t0;
-    memset(&f, 0, sizeof(f));
-    f.escuta = escuta;
-    f.modo = esperado_entrar ? FALSO_CONTROLE : FALSO_FRACO;
-    if (base) {
-        f.sd = *base;
-    } else {
-        aleatorio(f.sd.sal, sizeof(f.sd.sal));
-        aleatorio(f.sd.k, sizeof(f.sd.k));
+    if (!pf) {
+        falhou(10, "%s: faltou memória no teste", descricao);
+        return;
     }
-    f.sd.nb_blocks = blocos;
-    f.sd.nb_passes = passadas;
-    linha = CreateThread(NULL, 0, falso_linha, &f, 0, NULL);
+    pf->escuta = escuta;
+    pf->modo = esperado_entrar ? FALSO_CONTROLE : FALSO_FRACO;
+    if (base) {
+        pf->sd = *base;
+    } else {
+        aleatorio(pf->sd.sal, sizeof(pf->sd.sal));
+        aleatorio(pf->sd.k, sizeof(pf->sd.k));
+    }
+    pf->sd.nb_blocks = blocos;
+    pf->sd.nb_passes = passadas;
+    linha = CreateThread(NULL, 0, falso_linha, pf, 0, NULL);
     ts = linha ? ts_nova(IP_LOCAL, porta, L"agente-falso") : NULL;
     if (!ts) {
         falhou(10, "%s: o teste não começou (linha ou sessão)", descricao);
         if (linha) {
-            WaitForSingleObject(linha, 25000);
-            CloseHandle(linha);
+            falso_esperar(linha, pf);   /* sem conexão, o falso desiste em 20 s */
+        } else {
+            free(pf);
         }
         return;
     }
     t0 = GetTickCount64();
     ts_conectar(ts, senha, 0);
     e = esperar(ts, EV_FIM, 30000);
-    ts_juntar(ts);
-    WaitForSingleObject(linha, 25000);
-    CloseHandle(linha);
+    if (e)
+        ts_juntar(ts);
+    if (WaitForSingleObject(linha, 45000) != WAIT_OBJECT_0) {
+        falhou(10, "%s: o agente falso não terminou em 45 s", descricao);
+        evento_liberar(e);
+        ts_liberar(ts);
+        falso_esperar(linha, pf);
+        return;
+    }
+    f = *pf;   /* cópia do resultado (a linha já terminou) */
+    falso_esperar(linha, pf);
     if (!e) {
         falhou(10, "%s: o PC não terminou em 30 s", descricao);
     } else if (esperado_entrar) {
@@ -1226,7 +1263,7 @@ static void caso_argon(SOCKET escuta, uint16_t porta, const char *descricao, uin
     }
     evento_liberar(e);
     ts_liberar(ts);
-    crypto_wipe(&f.sd, sizeof(f.sd));
+    crypto_wipe(&f, sizeof(f));
 }
 
 static void passo_argon(const senha_dados *real, const char *senha)
@@ -1261,10 +1298,12 @@ static void passo_pedir_repetido(const wchar_t *tmp, const char *hx)
     teste_sessao *ts = NULL;
     lista_pc *l = NULL;
     evento_v *e = NULL;
-    falso f;
-    memset(&f, 0, sizeof(f));
-    if (!dados) {
+    falso *f = calloc(1, sizeof(falso));
+    int terminou = 0;
+    if (!dados || !f) {
         falhou(11, "faltou memória no teste");
+        free(dados);
+        free(f);
         return;
     }
     aleatorio(dados, 700000);
@@ -1279,14 +1318,14 @@ static void passo_pedir_repetido(const wchar_t *tmp, const char *hx)
     g_lista_pc = l;
     LeaveCriticalSection(&g_trava_esboco);
     escuta = falso_escutar(&porta);
-    if (escuta == INVALID_SOCKET || senha_criar(&f.sd, senha, strlen(senha)) != BCF_OK) {
+    if (escuta == INVALID_SOCKET || senha_criar(&f->sd, senha, strlen(senha)) != BCF_OK) {
         falhou(11, "o agente falso não começou");
         goto fim;
     }
-    f.escuta = escuta;
-    f.modo = FALSO_COMPLETO;
-    f.geracao = G;
-    linha = CreateThread(NULL, 0, falso_linha, &f, 0, NULL);
+    f->escuta = escuta;
+    f->modo = FALSO_COMPLETO;
+    f->geracao = G;
+    linha = CreateThread(NULL, 0, falso_linha, f, 0, NULL);
     ts = linha ? ts_nova(IP_LOCAL, porta, L"agente-falso") : NULL;
     if (!ts || ts_conectar(ts, senha, 0) != BCF_OK) {
         falhou(11, "o teste não começou a sessão");
@@ -1304,29 +1343,27 @@ static void passo_pedir_repetido(const wchar_t *tmp, const char *hx)
         falhou(11, "sem EV_ENVIO_FIM feito: %s (código %d)", e ? u8(e->texto) : "passou 30 s", e ? e->codigo : 0);
     evento_liberar(e);
     e = ts_fechar(ts);
-    WaitForSingleObject(linha, 15000);
-    if (f.cancelou)
-        falhou(11, "o PC respondeu o PEDIR_ARQUIVOS repetido com TRANSF_CANCELAR da cópia em andamento (%s)", f.erro);
-    else if (f.inicios != 1 || f.fins != 1 || f.bytes != 700000)
+    terminou = WaitForSingleObject(linha, 45000) == WAIT_OBJECT_0;
+    if (!terminou)
+        falhou(11, "o agente falso não terminou em 45 s depois do TCHAU");
+    else if (f->cancelou)
+        falhou(11, "o PC respondeu o PEDIR_ARQUIVOS repetido com TRANSF_CANCELAR da cópia em andamento (%s)", f->erro);
+    else if (f->inicios != 1 || f->fins != 1 || f->bytes != 700000)
         falhou(11, "o agente falso viu %d TRANSF_INICIO, %d TRANSF_FIM e %llu bytes (esperado 1, 1, 700000)%s%s",
-               f.inicios, f.fins, (unsigned long long)f.bytes, f.erro[0] ? ": " : "", f.erro);
+               f->inicios, f->fins, (unsigned long long)f->bytes, f->erro[0] ? ": " : "", f->erro);
     else
         ok(11, "PEDIR_ARQUIVOS repetido ignorado: uma cópia só, inteira (700000 bytes), sem TRANSF_CANCELAR%s",
-           f.tchau ? ", e o TCHAU chegou" : "");
+           f->tchau ? ", e o TCHAU chegou" : "");
 fim:
     evento_liberar(e);
     ts_liberar(ts);
-    if (linha) {
-        WaitForSingleObject(linha, 15000);
-        CloseHandle(linha);
-    }
     if (escuta != INVALID_SOCKET)
-        rede_fechar(escuta);
+        rede_fechar(escuta);   /* destrava o falso, se ainda esperava conexão */
+    falso_esperar(linha, f);
     EnterCriticalSection(&g_trava_esboco);
     g_lista_pc = NULL;
     LeaveCriticalSection(&g_trava_esboco);
     lista_soltar(l);
-    senha_apagar(&f.sd);
     DeleteFileW(origem);
     free(dados);
 }

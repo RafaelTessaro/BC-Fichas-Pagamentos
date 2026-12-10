@@ -66,6 +66,13 @@ jobs:
           & .\compilados\e2e.exe
           if ($LASTEXITCODE -ne 0) { throw "e2e falhou ($LASTEXITCODE)" }
 
+      - name: Teste de ponta a ponta do programa do PC (a parte de rede dele, contra o agente de verdade)
+        shell: powershell
+        run: |
+          if (-not (Test-Path .\compilados\e2e_viewer.exe)) { Write-Host "e2e_viewer ainda não existe: pulado"; exit 0 }
+          & .\compilados\e2e_viewer.exe
+          if ($LASTEXITCODE -ne 0) { throw "e2e_viewer falhou ($LASTEXITCODE)" }
+
       - name: Instaladores do tablet (instalar, conferir, trocar a senha, desinstalar)
         shell: powershell
         env:

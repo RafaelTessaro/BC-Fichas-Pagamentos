@@ -3,19 +3,26 @@
  *
  * Faz o papel do BCF Viewer (o programa do PC) contra o BCFViewerAgente.exe de verdade, na mesma máquina, por
  * 127.0.0.1, usando a API de comum/. Passos:
- *    1  copia o agente para uma pasta temporária e define a senha (duas linhas pela entrada padrão)
+ *    1  copia o agente para uma pasta temporária e define a senha (duas linhas pela entrada padrão); cria a pasta
+ *       temp do agente com uma permissão a mais (Todos: leitura) para o passo 10 ver se ela fica para trás
  *    2  sobe o agente com --teste
  *    3  procura por UDP em 127.0.0.1
- *    4  entra com a senha certa (BEM-VINDO com o tamanho da tela)
- *    5  tela inteira (decodifica no tamanho certo e cobre a tela toda)
+ *    4  com uma conexão muda aberta (de 127.0.0.2), a procura responde e o técnico entra com a senha certa
+ *       (BEM-VINDO com o tamanho da tela); uma segunda conexão muda do mesmo endereço é fechada na hora
+ *    5  tela inteira (decodifica no tamanho certo e cobre a tela toda); PEDIR_TELA 1 de novo traz a tela toda
  *    6  MOUSE -> GetCursorPos
  *    7  segunda conexão ao mesmo tempo recebe situação 4 e a primeira continua
  *    8  texto nos dois sentidos pela área de transferência (sem eco)
- *    9  copiar e colar arquivos do "PC" para a máquina (CF_HDROP sob demanda)
- *   10  soltar arquivo na Área de Trabalho (e "nome (2)" quando já existe)
- *   11  senha errada recebe 0xFFFFFFFE (por último: conta tentativa)
- *   12  memória do agente parado
- *   13  encerra o agente
+ *    9  copiar e colar arquivos do "PC" para a máquina (CF_HDROP sob demanda, vindo de <pasta do agente>\temp)
+ *   10  soltar arquivo na Área de Trabalho (e "nome (2)" quando já existe), com as permissões da Área de Trabalho
+ *   11  copiar arquivos na máquina e colar no "PC": AREA_ARQUIVOS, PEDIR_ARQUIVOS, a transferência inteira, geração
+ *       antiga recusada, cancelamento no meio e pedido de novo
+ *   12  CTRL_ALT_DEL abre o Gerenciador de Tarefas
+ *   13  Shift apertado pelo PC é solto no TCHAU, e o texto que veio do PC sai da área de transferência da máquina
+ *   14  OLÁ de outra versão recebe situação 3; sem senha.dat, situação 1
+ *   15  senha errada recebe 0xFFFFFFFE; com 5 erradas, situação 2 (por último: conta tentativas)
+ *   16  memória do agente parado (até 4 MB de memória privada)
+ *   17  encerra o agente
  * Cada passo imprime OK, FALHOU ou AVISO. Sai com 1 se algum FALHOU.
  *
  * Runner do GitHub: o windows-latest entra sozinho numa sessão interativa (usuário runneradmin), então captura,
@@ -28,8 +35,11 @@
 #include "../comum/rede_win.h"  /* antes de <windows.h> */
 
 #include <windows.h>
-#include <shlobj.h>
+#include <aclapi.h>
 #include <psapi.h>
+#include <sddl.h>
+#include <shlobj.h>
+#include <tlhelp32.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,9 +57,14 @@
 #include "../terceiros/monocypher/monocypher.h"
 
 #define IP_LOCAL 0x7F000001u  /* 127.0.0.1 */
+#define IP_MUDO  0x7F000002u  /* 127.0.0.2: outro endereço (o agente aceita 1 aperto de mão por endereço) */
 #define WM_APP_POR_TEXTO (WM_APP + 10)
+#define WM_APP_POR_HDROP (WM_APP + 11)
 
 static int g_oks, g_falhas, g_avisos;
+static wchar_t g_pasta[MAX_PATH + 64];       /* pasta do agente copiado */
+static wchar_t g_temp_agente[MAX_PATH * 2];  /* <pasta do agente, nome longo>\temp\ */
+static int g_temp_com_todos;                 /* a pasta temp foi criada com "Todos: leitura" */
 
 /* ======================== Saída ======================== */
 
@@ -355,10 +370,48 @@ static wchar_t *area_ler_texto(void)
     return r;
 }
 
+/* Põe um CF_HDROP com os caminhos de 'lista' (separados por zero, com zero duplo no fim), como o Explorador faz ao
+ * copiar. */
+static int area_por_hdrop(HWND dona, const wchar_t *lista)
+{
+    size_t n = 0;
+    HGLOBAL h;
+    DROPFILES *d;
+    int certo = 0;
+    while (lista[n] || lista[n + 1])
+        n++;
+    n += 2;
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(DROPFILES) + n * sizeof(wchar_t));
+    d = h ? GlobalLock(h) : NULL;
+    if (!d) {
+        if (h)
+            GlobalFree(h);
+        return 0;
+    }
+    d->pFiles = sizeof(DROPFILES);
+    d->fWide = TRUE;
+    memcpy(d + 1, lista, n * sizeof(wchar_t));
+    GlobalUnlock(h);
+    for (int i = 0; i < 20; i++) {
+        if (OpenClipboard(dona)) {
+            EmptyClipboard();
+            certo = SetClipboardData(CF_HDROP, h) != NULL;
+            CloseClipboard();
+            break;
+        }
+        Sleep(25);
+    }
+    if (!certo)
+        GlobalFree(h);
+    return certo;
+}
+
 static LRESULT CALLBACK apoio_proc(HWND j, UINT m, WPARAM w, LPARAM l)
 {
     if (m == WM_APP_POR_TEXTO)
         return area_por_texto(j, (const wchar_t *)l);
+    if (m == WM_APP_POR_HDROP)
+        return area_por_hdrop(j, (const wchar_t *)l);
     return DefWindowProcW(j, m, w, l);
 }
 
@@ -381,6 +434,11 @@ static DWORD WINAPI apoio_linha(void *evento)
 static int por_texto(const wchar_t *texto)
 {
     return g_apoio && SendMessageW(g_apoio, WM_APP_POR_TEXTO, 0, (LPARAM)texto) != 0;
+}
+
+static int por_hdrop(const wchar_t *lista)
+{
+    return g_apoio && SendMessageW(g_apoio, WM_APP_POR_HDROP, 0, (LPARAM)lista) != 0;
 }
 
 static int controle_captura(int *preta)
@@ -500,6 +558,7 @@ typedef struct cliente {
     msg_bem_vindo bv;
     int ativo;                      /* entrou e a conexão está de pé */
     int textos;                     /* AREA_TEXTO recebidos fora de hora */
+    uint64_t ms_desafio;            /* da conexão até o DESAFIO */
 } cliente;
 
 static void cliente_fechar(cliente *cl)
@@ -518,13 +577,23 @@ static int cliente_conectar(cliente *cl, const char *senha, uint8_t k_usada[32],
 {
     uint8_t k[32];
     int r;
-    memset(cl, 0, sizeof(*cl));
-    cl->c = rede_conectar(IP_LOCAL, BCF_PORTA, 5000);
-    if (cl->c == INVALID_SOCKET)
-        return BCF_ERRO_REDE;
-    rede_canal_preparar(&cl->canal, cl->c, 10000, &cl->io);
-    rede_canal_prazo(&cl->canal, 15000);
-    r = sessao_viewer_iniciar(&cl->s, &cl->io, &cl->d);
+    /* O agente aceita um aperto de mão por endereço: logo depois de outra conexão de 127.0.0.1, a anterior pode
+     * ainda estar terminando do lado dele e a nova é fechada na hora. Então tenta de novo por até 3 s. */
+    for (int tentativa = 0;; tentativa++) {
+        uint64_t t0 = rede_agora_ms();
+        memset(cl, 0, sizeof(*cl));
+        cl->c = rede_conectar(IP_LOCAL, BCF_PORTA, 5000);
+        if (cl->c == INVALID_SOCKET)
+            return BCF_ERRO_REDE;
+        rede_canal_preparar(&cl->canal, cl->c, 10000, &cl->io);
+        rede_canal_prazo(&cl->canal, 15000);
+        r = sessao_viewer_iniciar(&cl->s, &cl->io, &cl->d);
+        cl->ms_desafio = rede_agora_ms() - t0;
+        if (r != BCF_ERRO_REDE || tentativa >= 15)
+            break;
+        cliente_fechar(cl);
+        Sleep(200);
+    }
     if (r != BCF_OK || cl->d.situacao != SITUACAO_PODE_ENTRAR || !senha)
         return r;
     r = senha_derivar_k(k, senha, strlen(senha), cl->d.sal, cl->d.nb_blocks, cl->d.nb_passes);
@@ -585,6 +654,60 @@ static int receber_ate(cliente *cl, uint32_t ms, int a, int b, const uint8_t **t
                 info("AVISO do agente: %s", aviso_texto);
         }
     }
+}
+
+/* Recebe a próxima mensagem, seja qual for (AVISO também é mostrado). 1 = chegou; 0 = tempo; -1 = erro. */
+static int receber_um(cliente *cl, uint32_t ms, const uint8_t **t, size_t *n)
+{
+    int r;
+    if (!cl->ativo)
+        return -1;
+    r = rede_esperar_leitura(cl->c, ms);
+    if (r < 0) {
+        cl->ativo = 0;
+        return -1;
+    }
+    if (r == 0)
+        return 0;
+    if (quadro_receber(&cl->s, QUADRO_TEXTO_MAX, t, n) != BCF_OK) {
+        cl->ativo = 0;
+        return -1;
+    }
+    if ((*t)[0] == MSG_AVISO) {
+        char aviso_texto[BCF_TEXTO_MAX + 1];
+        if (msg_aviso_ler(*t, *n, aviso_texto) == BCF_OK)
+            info("AVISO do agente: %s", aviso_texto);
+    }
+    return 1;
+}
+
+/* Última linha do registro do agente (dados\agente.log) que contém 'trecho', ou "" se não houver. */
+static void linha_do_registro(const char *trecho, char *saida, size_t cap)
+{
+    wchar_t caminho[MAX_PATH * 2];
+    size_t n;
+    uint8_t *b;
+    char *achou = NULL, *p;
+    saida[0] = 0;
+    if (juntar3(caminho, MAX_PATH * 2, g_pasta, L"\\dados\\agente.log", NULL) != 0)
+        return;
+    b = ler_arquivo(caminho, &n);
+    if (!b)
+        return;
+    b[n] = 0;
+    for (p = (char *)b; (p = strstr(p, trecho)) != NULL; p++)
+        achou = p;
+    if (achou) {
+        char *ini = achou, *fim = achou;
+        while (ini > (char *)b && ini[-1] != '\n')
+            ini--;
+        while (*fim && *fim != '\r' && *fim != '\n')
+            fim++;
+        n = (size_t)(fim - ini) < cap - 1 ? (size_t)(fim - ini) : cap - 1;
+        memcpy(saida, ini, n);
+        saida[n] = 0;
+    }
+    free(b);
 }
 
 /* ======================== Procura (UDP) ======================== */
@@ -722,53 +845,57 @@ static int cobrir(const uint8_t *t, size_t n, uint16_t l, uint16_t a, uint8_t *c
     return r.erro ? -1 : q;
 }
 
-static void passo_tela(cliente *cl)
+/*
+ * Pede a tela inteira (PEDIR_TELA 1) e depois só as mudanças (0), até cobrir todos os ladrilhos (até 6 TELAs).
+ * *quadro é alocado na primeira vez. Devolve quantos ladrilhos foram cobertos (*total = todos), ou -1 se a TELA não
+ * chegou ou veio errada (já relatado como FALHOU no passo).
+ */
+static long pedir_tela_inteira(cliente *cl, int passo, uint8_t **quadro, uint16_t *l, uint16_t *a, int *rets,
+                               int *mensagens, size_t *total)
 {
-    uint8_t pedido[MSG_PEDIR_TELA_TAM], *quadro = NULL, *cobertos = NULL;
-    uint16_t l = 0, a = 0, q = 0;
-    size_t nl, total, cob = 0, nt;
+    uint8_t pedido[MSG_PEDIR_TELA_TAM], *cobertos = NULL;
     const uint8_t *t;
-    int rets = 0, mensagens = 0, preta = 1;
-    uint64_t t0 = rede_agora_ms();
-    if (!cl->ativo) {
-        falhou(5, "sem sessão (o passo 4 falhou)");
-        return;
-    }
+    size_t nt, cob = 0, nl = 0;
+    uint16_t q = 0;
+    *rets = *mensagens = 0;
+    *total = 0;
     for (int rodada = 0; rodada < 6; rodada++) {
         int r;
         mandar(cl, pedido, msg_pedir_tela_montar(pedido, rodada == 0));
         r = receber_ate(cl, 5000, MSG_TELA, -1, &t, &nt);
         if (r != 1) {
-            falhou(5, "a TELA não chegou em 5 s (%s)", r == 0 ? "tempo esgotado" : "a conexão caiu");
-            goto fim;
+            falhou(passo, "a TELA não chegou em 5 s (%s)", r == 0 ? "tempo esgotado" : "a conexão caiu");
+            goto erro;
         }
-        mensagens++;
-        if (msg_tela_ler_cabecalho(t, nt, &l, &a, &q) != BCF_OK) {
-            falhou(5, "cabeçalho da TELA inválido");
-            goto fim;
+        (*mensagens)++;
+        if (msg_tela_ler_cabecalho(t, nt, l, a, &q) != BCF_OK) {
+            falhou(passo, "cabeçalho da TELA inválido");
+            goto erro;
         }
-        if (!quadro) {
-            if (l != cl->bv.largura || a != cl->bv.altura) {
-                falhou(5, "TELA de %ux%u, mas o BEM-VINDO disse %ux%u", l, a, cl->bv.largura, cl->bv.altura);
-                goto fim;
+        if (!*quadro) {
+            if (*l != cl->bv.largura || *a != cl->bv.altura) {
+                falhou(passo, "TELA de %ux%u, mas o BEM-VINDO disse %ux%u", *l, *a, cl->bv.largura, cl->bv.altura);
+                goto erro;
             }
-            quadro = calloc(tela_bytes(l, a), 1);
-            cobertos = calloc(((size_t)l + 63) / 64 * (((size_t)a + 63) / 64), 1);
-            if (!quadro || !cobertos) {
-                falhou(5, "faltou memória no teste");
-                goto fim;
-            }
+            *quadro = calloc(tela_bytes(*l, *a), 1);
         }
-        if (tela_aplicar_retangulos(quadro, l, a, t, nt) != BCF_OK) {
-            falhou(5, "a TELA não decodifica (tela_aplicar_retangulos recusou)");
-            goto fim;
+        if (!cobertos) {
+            nl = ((size_t)*l + 63) / 64 * (((size_t)*a + 63) / 64);
+            cobertos = calloc(nl, 1);
         }
-        rets += q;
-        if (cobrir(t, nt, l, a, cobertos) < 0) {
-            falhou(5, "retângulo fora da tela");
-            goto fim;
+        if (!*quadro || !cobertos) {
+            falhou(passo, "faltou memória no teste");
+            goto erro;
         }
-        nl = ((size_t)l + 63) / 64 * (((size_t)a + 63) / 64);
+        if (tela_aplicar_retangulos(*quadro, *l, *a, t, nt) != BCF_OK) {
+            falhou(passo, "a TELA não decodifica (tela_aplicar_retangulos recusou)");
+            goto erro;
+        }
+        *rets += q;
+        if (cobrir(t, nt, *l, *a, cobertos) < 0) {
+            falhou(passo, "retângulo fora da tela");
+            goto erro;
+        }
         cob = 0;
         for (size_t i = 0; i < nl; i++)
             cob += cobertos[i];
@@ -777,7 +904,29 @@ static void passo_tela(cliente *cl)
         if (q == 0 && rodada == 0)
             break;  /* captura falhou no agente: a TELA veio vazia depois de 1 s */
     }
-    total = ((size_t)l + 63) / 64 * (((size_t)a + 63) / 64);
+    free(cobertos);
+    *total = nl;
+    return (long)cob;
+erro:
+    free(cobertos);
+    return -1;
+}
+
+static void passo_tela(cliente *cl)
+{
+    uint8_t *quadro = NULL;
+    uint16_t l = 0, a = 0;
+    size_t total = 0;
+    int rets = 0, mensagens = 0, preta = 1;
+    long cob;
+    uint64_t t0 = rede_agora_ms();
+    if (!cl->ativo) {
+        falhou(5, "sem sessão (o passo 4 falhou)");
+        return;
+    }
+    cob = pedir_tela_inteira(cl, 5, &quadro, &l, &a, &rets, &mensagens, &total);
+    if (cob < 0)
+        goto fim;
     for (size_t i = 0; i < (size_t)l * a && preta; i++)
         if (quadro[4 * i] | quadro[4 * i + 1] | quadro[4 * i + 2])
             preta = 0;
@@ -787,16 +936,26 @@ static void passo_tela(cliente *cl)
                      "a tela aqui (sessão sem área de trabalho visível)");
         else
             falhou(5, "o agente mandou TELA vazia (captura falhou), mas o próprio teste consegue capturar a tela");
-    } else if (cob != total) {
-        falhou(5, "a tela inteira não veio: %lu de %lu ladrilhos em %d mensagens", (unsigned long)cob,
-               (unsigned long)total, mensagens);
-    } else {
-        ok(5, "tela inteira %ux%u decodificada: %d retângulo(s) em %d mensagem(ns), %lu ms%s", l, a, rets, mensagens,
-           (unsigned long)(rede_agora_ms() - t0), preta ? " (imagem toda preta)" : "");
+        goto fim;
     }
+    if ((size_t)cob != total) {
+        falhou(5, "a tela inteira não veio: %ld de %lu ladrilhos em %d mensagens", cob, (unsigned long)total,
+               mensagens);
+        goto fim;
+    }
+    ok(5, "tela inteira %ux%u decodificada: %d retângulo(s) em %d mensagem(ns), %lu ms%s", l, a, rets, mensagens,
+       (unsigned long)(rede_agora_ms() - t0), preta ? " (imagem toda preta)" : "");
+
+    /* PEDIR_TELA 1 de novo (o "Atualizar a tela" do PC): mesmo com a tela parada, vem toda outra vez. */
+    t0 = rede_agora_ms();
+    cob = pedir_tela_inteira(cl, 5, &quadro, &l, &a, &rets, &mensagens, &total);
+    if (cob >= 0 && (size_t)cob == total)
+        ok(5, "PEDIR_TELA 1 depois da primeira TELA trouxe a tela inteira de novo: %d retângulo(s) em %d "
+              "mensagem(ns), %lu ms", rets, mensagens, (unsigned long)(rede_agora_ms() - t0));
+    else if (cob >= 0)
+        falhou(5, "PEDIR_TELA 1 depois da primeira TELA trouxe só %ld de %lu ladrilhos", cob, (unsigned long)total);
 fim:
     free(quadro);
-    free(cobertos);
 }
 
 /* ======================== Passo 6: mouse ======================== */
@@ -1147,6 +1306,11 @@ static void passo_arquivos(cliente *cl)
               "certos na pasta temporária (%s)", nome8);
     else
         falhou(9, "colar: só %d de 3 itens com o conteúdo certo (primeiro: %s)", conferidos, nome8);
+    /* A pasta temporária do agente é a dele (<pasta do agente>\temp), não o %TEMP% do usuário. */
+    if (g_temp_agente[0] && _wcsnicmp(g_colado.caminhos[0], g_temp_agente, wcslen(g_temp_agente)) == 0)
+        ok(9, "a pasta temporária do colar fica em <pasta do agente>\\temp");
+    else
+        falhou(9, "a pasta temporária do colar (%s) não está em <pasta do agente>\\temp", nome8);
 fim:
     if (linha) {
         if (WaitForSingleObject(linha, 0) != WAIT_OBJECT_0)
@@ -1157,6 +1321,34 @@ fim:
 }
 
 /* ======================== Passo 10: soltar ======================== */
+
+/* 1 = a lista de acesso do arquivo tem uma entrada para Todos (S-1-1-0); 0 = não tem; -1 = não deu para ler.
+ * *protegida = a lista não herda da pasta (SE_DACL_PROTECTED). */
+static int acesso_de_todos(wchar_t *caminho, int *protegida)
+{
+    BYTE todos[SECURITY_MAX_SID_SIZE];
+    DWORD tam = sizeof(todos), rev = 0;
+    PACL dacl = NULL;
+    PSECURITY_DESCRIPTOR sd = NULL;
+    SECURITY_DESCRIPTOR_CONTROL ctl = 0;
+    int tem = 0;
+    *protegida = 0;
+    if (!CreateWellKnownSid(WinWorldSid, NULL, todos, &tam))
+        return -1;
+    if (GetNamedSecurityInfoW(caminho, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &dacl, NULL, &sd)
+        != ERROR_SUCCESS)
+        return -1;
+    if (GetSecurityDescriptorControl(sd, &ctl, &rev))
+        *protegida = (ctl & SE_DACL_PROTECTED) != 0;
+    for (DWORD i = 0; dacl && i < dacl->AceCount; i++) {
+        ACE_HEADER *h = NULL;
+        if (GetAce(dacl, i, (void **)&h) && h->AceType == ACCESS_ALLOWED_ACE_TYPE
+            && EqualSid((PSID) & ((ACCESS_ALLOWED_ACE *)h)->SidStart, todos))
+            tem = 1;
+    }
+    LocalFree(sd);
+    return tem;
+}
 
 /* Ponto da tela em cima da Área de Trabalho (ou, se não houver, de algo que não seja uma pasta do Explorador). */
 static POINT ponto_da_area_de_trabalho(int l, int a, char *classe8, size_t cap)
@@ -1234,6 +1426,31 @@ static void passo_soltar(cliente *cl)
         falhou(10, "TRANSF_RESULTADO certo, mas o arquivo não está na Área de Trabalho com o conteúdo certo");
     else
         ok(10, "arquivo solto apareceu na Área de Trabalho (%s)", nome);
+    /* Permissões: o arquivo veio da pasta temp do agente (criada no passo 1 com "Todos: leitura") e tem de ficar só
+     * com as que herda da Área de Trabalho, como um arquivo novo criado nela. */
+    if (r1 == TRANSF_FEITO) {
+        wchar_t ref[MAX_PATH * 2];
+        int prot = 0, prot_ref = 0, tem, tem_ref = -1;
+        HANDLE h;
+        if (juntar3(ref, MAX_PATH * 2, desktop, L"\\bcfv-e2e-referencia-", nome_w) == 0
+            && (h = CreateFileW(ref, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL)) != INVALID_HANDLE_VALUE) {
+            CloseHandle(h);
+            tem_ref = acesso_de_todos(ref, &prot_ref);
+            DeleteFileW(ref);
+        }
+        tem = acesso_de_todos(c1, &prot);
+        if (tem < 0 || tem_ref < 0)
+            falhou(10, "não deu para ler as permissões do arquivo solto ou do de referência");
+        else if (prot || tem != tem_ref)
+            falhou(10, "o arquivo solto ficou com as permissões da pasta temp do agente (%s%s), não com as da Área "
+                       "de Trabalho", tem ? "tem 'Todos: leitura'" : "sem 'Todos'", prot ? ", sem herança" : "");
+        else if (!g_temp_com_todos)
+            aviso(10, "o arquivo solto herda as permissões da Área de Trabalho, mas a pasta temp do agente não pôde "
+                      "ser criada com 'Todos: leitura' (a diferença não aparece)");
+        else
+            ok(10, "o arquivo solto ficou só com as permissões herdadas da Área de Trabalho (as da pasta temp do "
+                   "agente não foram junto)");
+    }
 
     /* De novo, com o mesmo nome: tem de virar "nome (2).txt". */
     r2 = transferir(cl, 0xC0005002u, TRANSF_MOTIVO_SOLTAR, (uint16_t)pt.x, (uint16_t)pt.y, &item, 1, dados, tamanhos,

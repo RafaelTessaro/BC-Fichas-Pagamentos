@@ -135,8 +135,9 @@ O primeiro byte do texto é o **tipo** da mensagem.
 
 Tentativas erradas: o agente guarda as horas das últimas falhas (de qualquer endereço). Com 5 falhas em 5 minutos,
 responde situação 2 a qualquer OLÁ até passarem 5 minutos da última falha. A falha é contada ANTES de mandar o
-DESAFIO de situação 0 e desfeita só se a entrada der certo, para que conexões em paralelo não testem mais senhas
-que o limite.
+DESAFIO de situação 0, para que conexões em paralelo não testem mais senhas que o limite, e desfeita se a entrada
+der certo ou se a conexão fechar (ou estourar o tempo) sem ter mandado nenhum byte do primeiro quadro: quem não
+mandou ENTRAR não testou senha nenhuma (o PC faz isso quando percebe, pelo sal, que a senha da máquina mudou).
 
 Tempo: o aperto de mão e a entrada têm de terminar em 10 s; uma sessão sem nenhuma mensagem do viewer por 20 s é
 fechada (o viewer pede tela pelo menos 1 vez por segundo, mesmo minimizado; assim, se a conexão cair, a máquina fica
