@@ -1,4 +1,4 @@
-# Tira fotos das telas do BCF Viewer num Windows de verdade (o do GitHub Actions), para mostrar como o programa está.
+﻿# Tira fotos das telas do BCF Viewer num Windows de verdade (o do GitHub Actions), para mostrar como o programa está.
 # Sobe o agente nesta mesma máquina, mostra uma tela do BC Fichas como "a tela da máquina", abre o BCFViewer.exe e
 # fotografa: a lista de máquinas, o pedido de senha, a janela da máquina conectada e a área de trabalho inteira.
 # Uso: powershell -File capturar_telas.ps1 -Compilados <pasta com os .exe> -Imagem <png do BC Fichas> -Saida <pasta>
@@ -43,7 +43,9 @@ function Foto([IntPtr]$janela, [string]$nome) {
 function Esperar([string]$classe, [string]$titulo, [int]$segundos) {
     $fim = (Get-Date).AddSeconds($segundos)
     while ((Get-Date) -lt $fim) {
-        $h = [W]::FindWindow($classe, $titulo)
+        # Sem título: [NullString]::Value (o PowerShell trocaria $null por "" e o FindWindow procuraria título vazio).
+        $t = if ([string]::IsNullOrEmpty($titulo)) { [NullString]::Value } else { $titulo }
+        $h = [W]::FindWindow($classe, $t)
         if ($h -ne [IntPtr]::Zero) { return $h }
         Start-Sleep -Milliseconds 250
     }
