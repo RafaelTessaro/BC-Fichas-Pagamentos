@@ -1,0 +1,69 @@
+/*
+ * viewer.rc - recursos do BCFViewer.exe: manifesto, ícone, versão e diálogos.
+ * O ícone (viewer.ico) é gerado por gerar_icone.py (nesta pasta).
+ */
+#pragma code_page(65001)
+
+#include <windows.h>
+#include <commctrl.h>
+#include "recursos.h"
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "viewer.manifest"
+
+IDI_BCF ICON "viewer.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1, 0, 0, 0
+PRODUCTVERSION  1, 0, 0, 0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041604B0"
+        BEGIN
+            VALUE "CompanyName",      "BC Fichas"
+            VALUE "FileDescription",  "BCF Viewer"
+            VALUE "FileVersion",      "1.0.0"
+            VALUE "InternalName",     "BCFViewer"
+            VALUE "OriginalFilename", "BCFViewer.exe"
+            VALUE "ProductName",      "BCF Viewer"
+            VALUE "ProductVersion",   "1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0416, 1200
+    END
+END
+
+/* Senha (os textos de máquina e aviso são postos pelo código). */
+IDD_SENHA DIALOGEX 0, 0, 262, 124
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Senha do BCF Viewer"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Máquina:", IDC_SENHA_MAQUINA, 10, 10, 242, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "", IDC_SENHA_AVISO, 10, 24, 242, 10, SS_NOPREFIX
+    LTEXT           "Senha do BCF Viewer desta máquina:", IDC_SENHA_ROTULO, 10, 40, 242, 10
+    EDITTEXT        IDC_SENHA, 10, 52, 242, 14, ES_PASSWORD | ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Lembrar a senha enquanto o BCF Viewer estiver aberto", IDC_LEMBRAR, 10, 74, 242, 12
+    DEFPUSHBUTTON   "Entrar", IDOK, 148, 100, 50, 14
+    PUSHBUTTON      "Cancelar", IDCANCEL, 202, 100, 50, 14
+END
+
+/* "Copiando arquivos de <máquina>…" (sem dono, por cima de tudo, enquanto quem colou espera). */
+IDD_COPIANDO DIALOGEX 0, 0, 262, 80
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOPMOST
+CAPTION "BCF Viewer"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Copiando arquivos…", IDC_COPIANDO_TEXTO, 10, 10, 242, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    CONTROL         "", IDC_COPIANDO_BARRA, PROGRESS_CLASS, WS_BORDER, 10, 24, 242, 10
+    LTEXT           "", IDC_COPIANDO_DETALHE, 10, 38, 242, 10, SS_NOPREFIX
+    PUSHBUTTON      "Cancelar", IDCANCEL, 202, 58, 50, 14
+END
