@@ -47,6 +47,10 @@ VIEWER_FONTES := $(wildcard viewer/*.c)
 VIEWER_RC     := $(wildcard viewer/viewer.rc)
 VIEWER_OBJ    := $(patsubst %.c,$(OBJ_WIN)/%.o,$(VIEWER_FONTES)) $(patsubst %.rc,$(OBJ_WIN)/%.res.o,$(VIEWER_RC))
 E2E_FONTES    := $(wildcard testes/e2e.c)
+# e2e do viewer: a parte de rede de verdade do programa do PC (sem as janelas), contra o agente de verdade
+E2E_VIEWER_FONTES := $(wildcard testes/e2e_viewer.c)
+E2E_VIEWER_OBJ    := $(OBJ_WIN)/testes/e2e_viewer.o $(OBJ_WIN)/viewer/sessao_rede.o $(OBJ_WIN)/viewer/arquivos.o \
+                     $(OBJ_WIN)/viewer/util.o
 
 PROGRAMAS := $(strip $(if $(AGENTE_FONTES),$(SAIDA)/BCFViewerAgente.exe) $(if $(VIEWER_FONTES),$(SAIDA)/BCFViewer.exe))
 
@@ -85,7 +89,11 @@ $(SAIDA)/testes_comum.exe: $(OBJ_WIN)/testes/testes_comum.o $(LIB_WIN)
 $(SAIDA)/e2e.exe: $(OBJ_WIN)/testes/e2e.o $(LIB_WIN)
 	$(CC_WIN) $(LDFLAGS_WIN) -o $@ $^ $(LIBS_WIN)
 
-testes-windows: $(SAIDA)/testes_comum.exe $(if $(E2E_FONTES),$(SAIDA)/e2e.exe)
+$(SAIDA)/e2e_viewer.exe: $(E2E_VIEWER_OBJ) $(LIB_WIN)
+	$(CC_WIN) $(LDFLAGS_WIN) -o $@ $^ $(LIBS_WIN)
+
+testes-windows: $(SAIDA)/testes_comum.exe $(if $(E2E_FONTES),$(SAIDA)/e2e.exe) \
+                $(if $(E2E_VIEWER_FONTES),$(SAIDA)/e2e_viewer.exe)
 
 # ---- Linux (testes) ----
 

@@ -232,8 +232,11 @@ int tela_codificar_retangulos(tela_estado *e, const uint8_t *captura, size_t lim
         gravar_u32(t + 9, (uint32_t)tam_dados);
         pos += MSG_TELA_RET_CABECALHO + tam_dados;
         cont++;
-        marcar_mandado(e, captura, r);
     }
+    /* Só agora (a mensagem ficou pronta): os que entraram viram "última tela mandada". Numa falha acima nada foi
+     * marcado e tudo continua pendente para a próxima TELA. */
+    for (size_t i = 0; i < cont; i++)
+        marcar_mandado(e, captura, &e->rets[i]);
     if (!cortou)
         e->fileira_inicio = 0;
 
@@ -301,6 +304,7 @@ int tela_aplicar_retangulos(uint8_t *quadro, uint16_t largura, uint16_t altura, 
 {
     leitor l;
     uint16_t la, al, q;
+    uint64_t area = 0;
     mz_stream z;
     int z_iniciado = 0, r = BCF_OK;
     uint8_t *linha = NULL;
@@ -313,7 +317,9 @@ int tela_aplicar_retangulos(uint8_t *quadro, uint16_t largura, uint16_t altura, 
         uint8_t codif = leitor_u8(&l);
         uint32_t tam = leitor_u32(&l);
         const uint8_t *dados = leitor_bytes(&l, tam);
-        if (l.erro || w == 0 || h == 0 || (uint32_t)x + w > largura || (uint32_t)y + h > altura) {
+        area += (uint64_t)w * h;  /* o agente nunca sobrepõe retângulos: mais que 2 telas de pixels é abuso */
+        if (l.erro || w == 0 || h == 0 || (uint32_t)x + w > largura || (uint32_t)y + h > altura
+            || area > 2u * (uint64_t)largura * altura) {
             r = BCF_ERRO_PROTOCOLO;
         } else if (codif == TELA_CODIF_SOLIDA) {
             if (tam != 3) {
