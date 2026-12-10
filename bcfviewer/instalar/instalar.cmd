@@ -5,8 +5,9 @@ rem Copia o agente para C:\BCFViewer, define a senha do BCF Viewer, faz o agente
 rem e libera o agente no firewall do Windows SO para a rede local. Nao mexe no UltraVNC nem no BC Fichas.
 if not exist "%~dp0BCFViewerAgente.exe" goto faltou
 if not exist "%~dp0tarefa.xml" goto faltou
-fltmc >nul 2>&1
-if not errorlevel 1 goto admin
+rem fltmc so funciona como administrador. Sem ser administrador ele pode sair com codigo NEGATIVO, que
+rem "if not errorlevel 1" tomaria como sucesso: por isso o && (que so segue com codigo 0).
+fltmc >nul 2>&1 && goto admin
 if "%~1"=="/elevado" (
   echo Este arquivo precisa rodar como administrador, e o Windows nao deixou.
   echo Entre no Windows com um usuario administrador e tente de novo.
@@ -34,11 +35,17 @@ set "TAREFA=BCF Viewer Agente"
 echo.
 echo BCF Viewer - instalando o agente em %DESTINO%
 echo.
-rem Para o agente antigo, se houver (reinstalar ou atualizar).
+rem Para o agente antigo, se houver (reinstalar ou atualizar), e espera o Windows soltar o executavel.
 schtasks /End /TN "%TAREFA%" >nul 2>&1
 taskkill /F /IM BCFViewerAgente.exe >nul 2>&1
-if not exist "%DESTINO%" mkdir "%DESTINO%" || goto erro
-if not exist "%DESTINO%\dados" mkdir "%DESTINO%\dados" || goto erro
+ping -n 3 127.0.0.1 >nul
+rem A pasta e sempre criada de novo: uma C:\BCFViewer que ja existisse podia ter outro dono ou permissoes a mais (ou
+rem ser um atalho para outra pasta). Por isso a senha e pedida de novo em toda instalacao.
+if exist "%DESTINO%" rmdir /S /Q "%DESTINO%"
+if exist "%DESTINO%" goto erro
+mkdir "%DESTINO%" || goto erro
+mkdir "%DESTINO%\dados" || goto erro
+mkdir "%DESTINO%\temp" || goto erro
 rem A pasta do agente: so Administradores e SISTEMA mudam; os usuarios so leem e executam (o agente roda
 rem como administrador a partir dela, entao ninguem mais pode trocar o executavel).
 icacls "%DESTINO%" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX >nul || goto erro
@@ -53,10 +60,11 @@ icacls "%DESTINO%\BCFViewerAgente.exe" /reset >nul 2>&1
 echo Escolha a SENHA DO BCF VIEWER (pelo menos 8 caracteres). E ela que o PC vai pedir para entrar nesta maquina.
 echo Use a mesma senha em todas as maquinas. Uma janela preta vai abrir pedindo a senha duas vezes.
 echo.
+rem So o codigo 0 vale como senha gravada (fechar a janela da senha no X da um codigo negativo).
 "%DESTINO%\BCFViewerAgente.exe" --definir-senha
-if not errorlevel 1 goto senha_ok
+if %errorlevel% equ 0 goto senha_ok
 echo.
-echo A senha nao foi gravada (senha curta, ou as duas nao eram iguais).
+echo A senha nao foi gravada (senha curta, as duas nao eram iguais, ou a janela foi fechada).
 if defined BCFV_SEM_PAUSA goto erro
 echo Vamos tentar de novo.
 echo.

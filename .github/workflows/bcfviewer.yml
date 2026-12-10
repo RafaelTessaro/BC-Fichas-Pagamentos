@@ -8,7 +8,11 @@ on:
   pull_request:
     paths:
       - 'bcfviewer/**'
+      - '.github/workflows/bcfviewer.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   linux:
@@ -116,6 +120,22 @@ jobs:
           if ($erros) { $erros | ForEach-Object { Write-Host "FALHOU: $_" }; exit 1 }
           Write-Host 'instaladores OK'
           exit 0   # o último comando (schtasks /Query da tarefa já apagada) deixa $LASTEXITCODE = 1 de propósito
+
+      - name: Fotos das telas do BCF Viewer (para ver como está ficando)
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        run: |
+          if (-not (Test-Path .\compilados\BCFViewer.exe)) { Write-Host 'sem BCFViewer.exe: pulado'; exit 0 }
+          .\bcfviewer\testes\capturar_telas.ps1 -Compilados (Resolve-Path .\compilados).Path `
+            -Imagem (Resolve-Path .\docs\telas\02-venda-barra-lateral.png).Path -Saida "$env:RUNNER_TEMP\telas"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BCFViewer-telas
+          path: ${{ runner.temp }}/telas
+          if-no-files-found: warn
 
       - name: Registro do agente no teste
         if: always()

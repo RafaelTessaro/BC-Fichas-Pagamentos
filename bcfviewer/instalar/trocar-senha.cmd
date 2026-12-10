@@ -6,8 +6,9 @@ if not exist "C:\BCFViewer\BCFViewerAgente.exe" (
   call :pausa
   exit /b 1
 )
-fltmc >nul 2>&1
-if not errorlevel 1 goto admin
+rem fltmc so funciona como administrador. Sem ser administrador ele pode sair com codigo NEGATIVO, que
+rem "if not errorlevel 1" tomaria como sucesso: por isso o && (que so segue com codigo 0).
+fltmc >nul 2>&1 && goto admin
 if "%~1"=="/elevado" (
   echo Este arquivo precisa rodar como administrador, e o Windows nao deixou.
   echo Entre no Windows com um usuario administrador e tente de novo.
@@ -28,10 +29,11 @@ exit /b
 echo Escolha a NOVA senha do BCF Viewer (pelo menos 8 caracteres). Uma janela preta vai abrir pedindo duas vezes.
 echo Lembre de trocar tambem nas outras maquinas, para todas ficarem com a mesma senha.
 echo.
+rem So o codigo 0 vale como senha gravada (fechar a janela da senha no X da um codigo negativo).
 "C:\BCFViewer\BCFViewerAgente.exe" --definir-senha
-if not errorlevel 1 goto ok
+if %errorlevel% equ 0 goto ok
 echo.
-echo A senha nao foi trocada (senha curta, ou as duas nao eram iguais).
+echo A senha nao foi trocada (senha curta, as duas nao eram iguais, ou a janela foi fechada).
 if defined BCFV_SEM_PAUSA exit /b 1
 echo Vamos tentar de novo.
 echo.

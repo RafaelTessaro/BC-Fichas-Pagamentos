@@ -2,8 +2,9 @@
 setlocal EnableExtensions
 rem BCF Viewer - tirar o agente desta maquina de fichas (tarefa, regra do firewall e a pasta C:\BCFViewer).
 rem Nao mexe no UltraVNC nem no BC Fichas.
-fltmc >nul 2>&1
-if not errorlevel 1 goto admin
+rem fltmc so funciona como administrador. Sem ser administrador ele pode sair com codigo NEGATIVO, que
+rem "if not errorlevel 1" tomaria como sucesso: por isso o && (que so segue com codigo 0).
+fltmc >nul 2>&1 && goto admin
 if "%~1"=="/elevado" (
   echo Este arquivo precisa rodar como administrador, e o Windows nao deixou.
   echo Entre no Windows com um usuario administrador e tente de novo.
