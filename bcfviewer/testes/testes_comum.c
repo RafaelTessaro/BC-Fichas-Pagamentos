@@ -2457,6 +2457,7 @@ static void teste_transf_ida_e_volta(void)
     transf_receptor_iniciar(&r, &td, 1);
     IGUAL(transf_enviador_comecar(&e, &tf, 7, TRANSF_MOTIVO_SOLTAR, 10, 20, itens, 5), BCF_OK);
     CONFERIR(transf_enviador_ativo(&e));
+    CONFERIR(transf_enviador_tem_mais(&e));
     IGUAL(transf_enviador_comecar(&e, &tf, 8, TRANSF_MOTIVO_SOLTAR, 10, 20, itens, 5), BCF_ERRO); /* uma por vez */
     k = transferir(&e, &r, &ev, tipos, 32);
     IGUAL(k, (int)sizeof(sequencia));
@@ -2474,8 +2475,9 @@ static void teste_transf_ida_e_volta(void)
     CONFERIR(dm.pasta[4]);
     CONFERIR(dm.abertos == 3 && dm.fechados == 3 && dm.desistiu == 0 && dm.comecou == 1 && dm.total == r.recebido);
     CONFERIR(fm.abriu == 2 && fm.fechou == 2);
-    /* ainda esperando o resultado */
+    /* ainda esperando o resultado: ativo, mas sem nada para mandar (o laço pode esperar sem prazo) */
     CONFERIR(transf_enviador_ativo(&e));
+    CONFERIR(!transf_enviador_tem_mais(&e));
     {
         uint8_t res[MSG_TRANSF_RESULTADO_MAX];
         size_t n = msg_transf_resultado_montar(res, 99, TRANSF_FEITO, "x");
@@ -2486,6 +2488,7 @@ static void teste_transf_ida_e_volta(void)
         CONFERIR(ev.tipo == TRANSF_EV_TERMINOU && ev.situacao == TRANSF_FEITO && ev.id == 7);
         CONFERIR(strcmp(ev.texto, "\xc3\x81rea de Trabalho") == 0);
         CONFERIR(!transf_enviador_ativo(&e));
+        CONFERIR(!transf_enviador_tem_mais(&e));
         IGUAL(transf_enviador_mensagem(&e, res, 3, &ev), BCF_ERRO_PROTOCOLO);
     }
     dm_limpar_itens(&dm);

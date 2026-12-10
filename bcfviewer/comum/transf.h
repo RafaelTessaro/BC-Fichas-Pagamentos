@@ -145,6 +145,10 @@ void transf_enviador_cancelar(transf_enviador *e, const char *texto, transf_even
 
 /* 1 enquanto a transferência não acabou (não chegou resultado nem cancelamento). */
 int transf_enviador_ativo(const transf_enviador *e);
+/* 1 = ainda há mensagem para mandar (de TRANSF_INICIO a TRANSF_FIM); 0 = parado ou só esperando o TRANSF_RESULTADO.
+   Use esta (e não transf_enviador_ativo) para decidir se o laço espera sem prazo: esperando o resultado não há o que
+   mandar, e um laço que não espera giraria o processador a 100%. */
+int transf_enviador_tem_mais(const transf_enviador *e);
 
 /* Fecha a fonte, se aberta, e libera o buffer (use no fim da sessão). */
 void transf_enviador_liberar(transf_enviador *e);

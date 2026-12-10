@@ -445,6 +445,11 @@ void transf_enviador_cancelar(transf_enviador *e, const char *texto, transf_even
     ev->n_resposta = msg_transf_cancelar_montar(ev->resposta + QUADRO_CABECALHO, ev->id, ev->texto);
 }
 
+int transf_enviador_tem_mais(const transf_enviador *e)
+{
+    return e && e->etapa != ENV_PARADO && e->etapa != ENV_ESPERANDO;
+}
+
 int transf_enviador_ativo(const transf_enviador *e)
 {
     return e && e->etapa != ENV_PARADO;

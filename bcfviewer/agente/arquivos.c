@@ -102,12 +102,18 @@ void caminho_normal(const wchar_t *prefixado, wchar_t *saida, size_t cap)
 
 void arquivos_iniciar(void)
 {
-    wchar_t temp[MAX_PATH + 16];
-    DWORD n = GetTempPathW(MAX_PATH + 1, temp);
+    wchar_t temp[MAX_PATH + 16], longo[MAX_PATH + 16];
+    DWORD n = GetTempPathW(MAX_PATH + 1, temp), m;
     g_base[0] = 0;
     g_base_normal[0] = 0;
     if (n == 0 || n > MAX_PATH)
         return;
+    /* Nomes curtos (RUNNER~1) viram os nomes de verdade, que aparecem nos caminhos do CF_HDROP. */
+    m = GetLongPathNameW(temp, longo, MAX_PATH + 1);
+    if (m > 0 && m <= MAX_PATH) {
+        wcscpy(temp, longo);
+        n = m;
+    }
     if (temp[n - 1] != L'\\')
         temp[n++] = L'\\';
     wcscpy(temp + n, L"BCFViewer");
@@ -497,8 +503,9 @@ static int fonte_abrir(void *ctx, uint32_t indice)
     fonte_disco *f = ctx;
     if (!f->lista || indice >= f->lista->n || !f->lista->completos[indice])
         return -1;
-    f->h = CreateFileW(f->lista->completos[indice], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                       NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+    f->h = CreateFileW(f->lista->completos[indice], GENERIC_READ,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                       FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     return f->h == INVALID_HANDLE_VALUE ? -1 : 0;
 }
 
@@ -624,8 +631,8 @@ static int disco_abrir(void *ctx, const char *caminho, uint64_t tamanho)
     (void)tamanho;
     if (!d->ativa || d->h != INVALID_HANDLE_VALUE || montar(d, caminho) != 0)
         return TRANSF_ERRO_GRAVAR;
-    d->h = CreateFileW(d->caminho, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
-                       NULL);
+    d->h = CreateFileW(d->caminho, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                       FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     if (d->h == INVALID_HANDLE_VALUE)
         r = erro_disco();
     desmontar(d);

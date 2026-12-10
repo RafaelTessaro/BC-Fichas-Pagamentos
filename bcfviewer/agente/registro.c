@@ -109,8 +109,8 @@ static void gravar_no_arquivo(const char *linha, size_t n)
     HANDLE h;
     if (!g_caminho[0])
         return;
-    h = CreateFileW(g_caminho, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
-                    FILE_ATTRIBUTE_NORMAL, NULL);
+    h = CreateFileW(g_caminho, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
     if (GetFileSizeEx(h, &tam) && tam.QuadPart + (LONGLONG)n > (LONGLONG)REGISTRO_MAX) {
