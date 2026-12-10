@@ -85,8 +85,9 @@ try {
     # Clique em Conectar: WM_COMMAND para a janela (postado, para não esperar o diálogo da senha fechar).
     [void][W]::PostMessage($principal, 0x0111, [IntPtr]106, [W]::GetDlgItem($principal, 106))
     $dialogo = Esperar '#32770' 'Senha do BCF Viewer' 20
+    Start-Sleep -Milliseconds 1500  # o diálogo termina de abrir (e limpa o campo) antes de recebermos a senha
     [void][W]::SendMessage([W]::GetDlgItem($dialogo, 104), 0x000C, [IntPtr]::Zero, $senha)
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 700
     Foto $dialogo '2-senha.png'
     [void][W]::PostMessage($dialogo, 0x0111, [IntPtr]1, [W]::GetDlgItem($dialogo, 1))   # Entrar (IDOK)
 
