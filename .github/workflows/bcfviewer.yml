@@ -115,12 +115,13 @@ jobs:
           if (Get-Process BCFViewerAgente -ErrorAction SilentlyContinue) { $erros += 'o agente continuou rodando' }
           if ($erros) { $erros | ForEach-Object { Write-Host "FALHOU: $_" }; exit 1 }
           Write-Host 'instaladores OK'
+          exit 0   # o último comando (schtasks /Query da tarefa já apagada) deixa $LASTEXITCODE = 1 de propósito
 
       - name: Registro do agente no teste
         if: always()
         shell: powershell
         run: Get-ChildItem -Recurse -Filter agente.log "$env:TEMP","$env:RUNNER_TEMP" -ErrorAction SilentlyContinue |
-          ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName }
+          ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content -Encoding UTF8 $_.FullName }
 
       - name: Montar os pacotes
         shell: powershell
