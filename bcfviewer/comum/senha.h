@@ -76,9 +76,11 @@ void senha_apagar(senha_dados *d);
  * últimas falhas cabem em 5 minutos e ainda não passaram 5 minutos da última. 'agora_ms' é um relógio monotônico
  * em milissegundos (no Windows, rede_agora_ms() = GetTickCount64()).
  *
- * Com várias conexões em paralelo, o agente conta a falha ANTES de mandar o DESAFIO de situação 0 (dentro da mesma
- * trava que confere tentativas_bloqueado) e só a desfaz (tentativas_desfazer) se a entrada der certo: assim nunca
- * há mais tentativas em andamento do que o limite deixa. Nada aqui tem trava: quem usa de várias linhas protege.
+ * Com várias conexões em paralelo, o agente reserva a tentativa (conta a falha) ANTES de mandar o DESAFIO de
+ * situação 0, dentro da mesma trava que confere tentativas_bloqueado, e a desfaz (tentativas_desfazer) se nenhuma
+ * senha foi testada: entrou, ou fechou sem mandar um primeiro quadro inteiro (o PC faz isso quando a senha lembrada
+ * não serve para o sal da máquina). Fica contada só se o primeiro quadro não for o ENTRAR certo. Assim nunca há mais
+ * palpites em andamento do que o limite deixa. Nada aqui tem trava: quem usa de várias linhas protege.
  */
 #define TENTATIVAS_MAX       5
 #define TENTATIVAS_JANELA_MS 300000u

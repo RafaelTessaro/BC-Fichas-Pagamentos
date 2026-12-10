@@ -164,9 +164,10 @@ static void aperto_acabou(uint32_t ip)
 }
 
 /*
- * Situação a responder ao OLÁ. Com SITUACAO_PODE_ENTRAR, *sd tem a senha (apague depois) e a falha JÁ FOI CONTADA
- * (na hora *hora), na mesma trava que conferiu o bloqueio: desfaça só se a entrada der certo. Assim, várias
- * conexões em paralelo nunca têm mais chances do que o limite de tentativas deixa.
+ * Situação a responder ao OLÁ. Com SITUACAO_PODE_ENTRAR, *sd tem a senha (apague depois) e a tentativa JÁ FOI
+ * RESERVADA (contada como errada na hora *hora), na mesma trava que conferiu o bloqueio: assim, várias conexões em
+ * paralelo nunca têm mais chances do que o limite deixa. Ela só fica contada se chegar um primeiro quadro que não
+ * é o ENTRAR certo; em todos os outros casos (entrou, ou fechou sem testar senha nenhuma) é desfeita.
  */
 static int decidir(int versao_outra, senha_dados *sd, uint64_t *hora)
 {
@@ -221,26 +222,27 @@ static DWORD WINAPI aperto_linha(void *p)
         goto fechar_calma;
     }
     if (r != BCF_OK) {
-        registro("Conexão de %s fechada no DESAFIO (%s): conta como senha errada", end, bcf_texto_erro(r));
-        goto fechar;
+        registro("Conexão de %s fechada no DESAFIO: %s", end, bcf_texto_erro(r));
+    } else {
+        r = sessao_agente_conferir_entrada(&cx->s);
+        if (r == BCF_ERRO_SENHA) {
+            /* Chegou um primeiro quadro inteiro e ele não é o ENTRAR certo: foi um palpite de senha, fica contado. */
+            registro("Senha errada de %s", end);
+            Sleep(1000);  /* espera 1 s antes de responder (PROTOCOLO.md, Entrada) */
+            sessao_agente_recusar(&cx->s);
+            goto fechar_calma;
+        }
+        if (r != BCF_OK)
+            registro("Conexão de %s fechada sem tentar a senha: %s", end, bcf_texto_erro(r));
     }
-
-    r = sessao_agente_conferir_entrada(&cx->s);
-    if (r == BCF_ERRO_SENHA) {
-        registro("Senha errada de %s", end);
-        Sleep(1000);  /* espera 1 s antes de responder (PROTOCOLO.md, Entrada) */
-        sessao_agente_recusar(&cx->s);
-        goto fechar_calma;
-    }
-    if (r != BCF_OK) {
-        registro("Conexão de %s fechada durante a entrada (%s): conta como senha errada", end, bcf_texto_erro(r));
-        goto fechar;
-    }
-
-    /* Senha certa: a falha contada em decidir() não vale. */
+    /* Entrou, ou fechou (ou estourou o tempo, ou mandou um tamanho fora) sem nenhum quadro para decifrar: nenhuma
+     * senha foi testada e a tentativa reservada em decidir() volta. O PC fecha assim, sem ENTRAR, quando a senha
+     * lembrada não serve para o sal desta máquina: isso não pode levar ao bloqueio. */
     EnterCriticalSection(&g_trava);
     tentativas_desfazer(&g_tentativas, hora);
     LeaveCriticalSection(&g_trava);
+    if (r != BCF_OK)
+        goto fechar;
     /* Uma sessão por vez: a disputa é aqui, antes do BEM-VINDO; quem perde (outra entrou no mesmo instante) fecha. */
     if (g_parar) {
         registro("Conexão de %s fechada: o agente vai fechar", end);

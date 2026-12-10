@@ -887,6 +887,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE anterior, PWSTR linha, int mostrar
     (void)linha;
     g_inst = inst;
     HeapSetInformation(NULL, HeapEnableTerminationOnCorruption, NULL, 0);
+    /* O programa pode rodar da pasta Downloads: as DLLs que o próprio Windows carregar depois são procuradas só na pasta
+     * do sistema, nunca ao lado do BCFViewer.exe (uma DLL deixada lá rodaria dentro dele). SetDefaultDllDirectories
+     * existe a partir do Windows 7 com a atualização KB2533623 (e no 8 ou mais novo): sem ela, segue como antes. */
+    {
+        typedef BOOL(WINAPI * dll_dirs_t)(DWORD);
+        dll_dirs_t sdd = (dll_dirs_t)(void (*)(void))GetProcAddress(GetModuleHandleW(L"kernel32.dll"),
+                                                                     "SetDefaultDllDirectories");
+        if (sdd)
+            sdd(0x00000800 /* LOAD_LIBRARY_SEARCH_SYSTEM32 */);
+    }
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES | ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES;
     InitCommonControlsEx(&icc);

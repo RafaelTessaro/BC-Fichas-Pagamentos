@@ -704,8 +704,9 @@ static void teste_tentativas(void)
     tentativas_iniciar(&t);
     tentativas_desfazer(&t, base); /* lista vazia */
     IGUAL(t.n, 0u);
-    /* Como o agente usa com conexões em paralelo: conta ANTES do DESAFIO e desfaz só quem entrou. Com 5 em
-     * andamento ao mesmo tempo, a sexta já é recusada; quando uma delas entra com a senha certa, libera. */
+    /* Como o agente usa com conexões em paralelo: reserva ANTES do DESAFIO e desfaz quem não testou senha (entrou,
+     * ou fechou sem ENTRAR). Com 5 em andamento ao mesmo tempo, a sexta já é recusada; quando uma delas acaba sem
+     * palpite, libera. */
     tentativas_iniciar(&t);
     for (int i = 0; i < 5; i++) {
         CONFERIR(!tentativas_bloqueado(&t, base + (uint64_t)i));
@@ -714,6 +715,19 @@ static void teste_tentativas(void)
     CONFERIR(tentativas_bloqueado(&t, base + 5));
     tentativas_desfazer(&t, base + 2);
     CONFERIR(!tentativas_bloqueado(&t, base + 6));
+    /* PC que recebe o DESAFIO e fecha sem ENTRAR (a K lembrada não serve para este sal) muitas vezes seguidas: cada
+     * reserva é desfeita, nunca bloqueia; e as erradas de verdade no meio continuam contando */
+    tentativas_iniciar(&t);
+    for (int i = 0; i < 20; i++) {
+        CONFERIR(!tentativas_bloqueado(&t, base + (uint64_t)i * 10));
+        tentativas_falhou(&t, base + (uint64_t)i * 10);
+        if (i % 5 != 4)
+            tentativas_desfazer(&t, base + (uint64_t)i * 10);
+    }
+    IGUAL(t.n, 4u);
+    CONFERIR(!tentativas_bloqueado(&t, base + 200));
+    tentativas_falhou(&t, base + 200); /* a quinta errada de verdade bloqueia */
+    CONFERIR(tentativas_bloqueado(&t, base + 201));
     /* a falha desfeita já tinha saído da lista (vieram outras 5 depois): nada muda */
     tentativas_iniciar(&t);
     for (int i = 0; i < 6; i++)
@@ -2031,8 +2045,8 @@ static void teste_caminho(void)
         "\xc2\xa0", "\xe2\x80\x8b",
         /* vizinhos dos controles de direção (U+200D, U+2010, U+2029, U+202F, U+2065, U+206A, U+2081): aceitos */
         "a\xe2\x80\x8d" "b", "a\xe2\x80\x90" "b", "a\xe2\x80\xa9" "b", "a\xe2\x80\xaf" "b", "a\xe2\x81\xa5" "b",
-        "a\xe2\x81\xaa" "b", "a\xe2\x82\x81" "b", "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/"
-        "30/31/32",
+        "a\xe2\x81\xaa" "b", "a\xe2\x82\x81" "b",
+        "1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/30/31/32",
     };
     static const char *invalidos[] = {
         "/a", "/", "a/", "a//b", "C:/x", "c:", "C:x", "\\a", "a\\b", ".", "..", "./a", "a/./b", "../a", "a/..",

@@ -28,7 +28,7 @@ int msg_tipo(const uint8_t *t, size_t n);
 
 #define MSG_OLA_TAM        54
 #define MSG_DESAFIO_FIXO   79   /* bytes até o tamanho do nome, inclusive */
-#define MSG_DESAFIO_MAX    142  /* 79 + 63 (o PROTOCOLO.md diz "75 a 138": ver relatório) */
+#define MSG_DESAFIO_MAX    142  /* 79 + 63 */
 
 typedef struct msg_desafio {
     int situacao;               /* SITUACAO_* */

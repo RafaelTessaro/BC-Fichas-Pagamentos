@@ -17,6 +17,7 @@
  *   sessao_agente_ler_ola(&s, &io)          BCF_ERRO_VERSAO = responda situação 3; outro erro = feche calado
  *   sessao_agente_responder(&s, situacao, &senha, nome)   (situação != 0: depois feche)
  *   sessao_agente_conferir_entrada(&s)      BCF_ERRO_SENHA: conte a falha, espere 1 s, sessao_agente_recusar, feche
+ *   (o agente de verdade reserva a tentativa antes do DESAFIO e só a mantém no BCF_ERRO_SENHA: ver senha.h)
  *   monte BEM-VINDO e quadro_enviar; ... laço de mensagens ...
  *   sessao_limpar(&s)
  */

@@ -710,6 +710,27 @@ static void linha_do_registro(const char *trecho, char *saida, size_t cap)
     free(b);
 }
 
+/* Conexão TCP de 127.0.0.2 que não manda nada (para ver que ela não prende o agente). INVALID_SOCKET se não deu. */
+static SOCKET conexao_muda(void)
+{
+    struct sockaddr_in de, para;
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET)
+        return s;
+    memset(&de, 0, sizeof(de));
+    de.sin_family = AF_INET;
+    de.sin_addr.s_addr = htonl(IP_MUDO);
+    memset(&para, 0, sizeof(para));
+    para.sin_family = AF_INET;
+    para.sin_port = htons(BCF_PORTA);
+    para.sin_addr.s_addr = htonl(IP_LOCAL);
+    if (bind(s, (struct sockaddr *)&de, sizeof(de)) != 0 || connect(s, (struct sockaddr *)&para, sizeof(para)) != 0) {
+        closesocket(s);
+        return INVALID_SOCKET;
+    }
+    return s;
+}
+
 /* ======================== Procura (UDP) ======================== */
 
 /* Manda a procura para 127.0.0.1 e espera a resposta. 1 = respondeu (m); 0 = não respondeu. */
@@ -1475,6 +1496,578 @@ fim:
     free(nome2_w);
 }
 
+/* ======================== Passo 11: arquivos da máquina para o PC ======================== */
+
+#define DT_MAX 8
+
+/* Disco em memória do lado do "PC" (transf_disco do receptor). */
+typedef struct disco_teste {
+    int n, aberto, comecou, desistiu;
+    char nome[DT_MAX][CAMINHO_MAX + 1];
+    int pasta[DT_MAX];
+    uint8_t *dados[DT_MAX];
+    size_t tam[DT_MAX], esperado[DT_MAX];
+} disco_teste;
+
+static void dt_esvaziar(disco_teste *d)
+{
+    for (int i = 0; i < d->n; i++)
+        free(d->dados[i]);
+    d->n = 0;
+    d->aberto = -1;
+}
+
+static int dt_novo(disco_teste *d, const char *c, int pasta, uint64_t tamanho)
+{
+    if (d->n >= DT_MAX || tamanho > 64u * 1024u * 1024u)
+        return -1;
+    snprintf(d->nome[d->n], sizeof(d->nome[0]), "%s", c);
+    d->pasta[d->n] = pasta;
+    d->tam[d->n] = 0;
+    d->esperado[d->n] = (size_t)tamanho;
+    d->dados[d->n] = pasta ? NULL : malloc(tamanho ? (size_t)tamanho : 1);
+    if (!pasta && !d->dados[d->n])
+        return -1;
+    return d->n++;
+}
+
+static int dt_comecar(void *ctx, uint32_t id, uint64_t total)
+{
+    disco_teste *d = ctx;
+    (void)id;
+    (void)total;
+    dt_esvaziar(d);
+    d->comecou++;
+    return 0;
+}
+
+static int dt_criar_pasta(void *ctx, const char *c)
+{
+    return dt_novo(ctx, c, 1, 0) < 0 ? TRANSF_ERRO_GRAVAR : 0;
+}
+
+static int dt_abrir(void *ctx, const char *c, uint64_t tamanho)
+{
+    disco_teste *d = ctx;
+    int i = dt_novo(d, c, 0, tamanho);
+    if (i < 0)
+        return TRANSF_ERRO_GRAVAR;
+    d->aberto = i;
+    return 0;
+}
+
+static int dt_escrever(void *ctx, const uint8_t *p, size_t n)
+{
+    disco_teste *d = ctx;
+    if (d->aberto < 0 || d->tam[d->aberto] + n > d->esperado[d->aberto])
+        return TRANSF_ERRO_GRAVAR;
+    memcpy(d->dados[d->aberto] + d->tam[d->aberto], p, n);
+    d->tam[d->aberto] += n;
+    return 0;
+}
+
+static int dt_fechar(void *ctx)
+{
+    ((disco_teste *)ctx)->aberto = -1;
+    return 0;
+}
+
+static void dt_desistir(void *ctx)
+{
+    disco_teste *d = ctx;
+    dt_esvaziar(d);
+    d->desistiu++;
+}
+
+/*
+ * Manda PEDIR_ARQUIVOS(g) e recebe a transferência inteira no disco de teste (como o viewer, sem aceitar soltar);
+ * no fim responde TRANSF_RESULTADO FEITO. 1 = terminou; 0 = veio TRANSF_CANCELAR(g) (texto em 'motivo');
+ * -1 = erro (em 'motivo').
+ */
+static int receber_copia(cliente *cl, uint32_t g, disco_teste *dt, char *motivo, size_t cap)
+{
+    transf_receptor rec;
+    transf_disco td;
+    uint8_t p[MSG_PEDIR_ARQUIVOS_TAM], res[MSG_TRANSF_RESULTADO_MAX];
+    uint64_t fim = rede_agora_ms() + 60000;
+    td.ctx = dt;
+    td.comecar = dt_comecar;
+    td.criar_pasta = dt_criar_pasta;
+    td.abrir = dt_abrir;
+    td.escrever = dt_escrever;
+    td.fechar = dt_fechar;
+    td.desistir = dt_desistir;
+    transf_receptor_iniciar(&rec, &td, 0);
+    snprintf(motivo, cap, "?");
+    if (mandar(cl, p, msg_pedir_arquivos_montar(p, g)) != 0) {
+        snprintf(motivo, cap, "a conexão caiu");
+        return -1;
+    }
+    for (;;) {
+        const uint8_t *t;
+        size_t n;
+        transf_evento ev;
+        uint64_t agora = rede_agora_ms();
+        int r = agora < fim ? receber_um(cl, (uint32_t)(fim - agora), &t, &n) : 0;
+        if (r <= 0) {
+            snprintf(motivo, cap, "%s", r == 0 ? "tempo esgotado (60 s)" : "a conexão caiu");
+            transf_receptor_encerrar(&rec);
+            return -1;
+        }
+        if (t[0] < MSG_TRANSF_INICIO || t[0] > MSG_TRANSF_CANCELAR)
+            continue;
+        if (transf_receptor_mensagem(&rec, t, n, &ev) != BCF_OK) {
+            snprintf(motivo, cap, "mensagem de transferência fora do protocolo (tipo 0x%02x)", t[0]);
+            return -1;
+        }
+        if (ev.n_resposta && quadro_enviar(&cl->s, ev.resposta, ev.n_resposta) != BCF_OK)
+            cl->ativo = 0;
+        if (ev.tipo == TRANSF_EV_TERMINOU) {
+            mandar(cl, res, msg_transf_resultado_montar(res, g, TRANSF_FEITO, "e2e"));
+            return 1;
+        }
+        if (ev.tipo == TRANSF_EV_FALHOU) {
+            snprintf(motivo, cap, "o teste recusou a transferência: %s", ev.texto);
+            return -1;
+        }
+        if (ev.tipo == TRANSF_EV_CANCELADA && ev.id == g) {
+            snprintf(motivo, cap, "%s", ev.texto);
+            return 0;
+        }
+    }
+}
+
+/* Confere o que chegou: os 4 itens na ordem certa (pastas abertas logo depois delas) e o conteúdo. */
+static int copia_certa(const disco_teste *dt, const char *const *nomes, const int *pastas, const uint8_t *const *dados,
+                       const size_t *tamanhos, char *erro, size_t cap)
+{
+    if (dt->n != 4) {
+        snprintf(erro, cap, "chegaram %d itens (esperados 4)", dt->n);
+        return 0;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(dt->nome[i], nomes[i]) != 0 || dt->pasta[i] != pastas[i]) {
+            snprintf(erro, cap, "item %d: '%s'%s (esperado '%s'%s)", i, dt->nome[i], dt->pasta[i] ? " (pasta)" : "",
+                     nomes[i], pastas[i] ? " (pasta)" : "");
+            return 0;
+        }
+        if (!pastas[i] && (dt->tam[i] != tamanhos[i] || memcmp(dt->dados[i], dados[i], tamanhos[i]) != 0)) {
+            snprintf(erro, cap, "conteúdo de '%s' diferente (%lu bytes, esperados %lu)", nomes[i],
+                     (unsigned long)dt->tam[i], (unsigned long)tamanhos[i]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int gravar_arquivo(const wchar_t *caminho, const void *dados, size_t n)
+{
+    DWORD escritos = 0;
+    HANDLE h = CreateFileW(caminho, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    BOOL certo;
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    certo = WriteFile(h, dados, (DWORD)n, &escritos, NULL) && escritos == n;
+    CloseHandle(h);
+    return certo;
+}
+
+static void passo_da_maquina(cliente *cl)
+{
+    static const char primeiro[] = "Copiado na máquina, colado no PC (e2e)\r\n";
+    static const char dentro[] = "Arquivo dentro da subpasta\r\n";
+    const size_t TAM_SEGUNDO = 4u * 1024u * 1024u;  /* 16 pedaços de 256 KiB: dá para cancelar no meio */
+    const char *nomes[4] = {"primeiro.txt", "segundo.bin", "sub-ção", "sub-ção/dentro.txt"};
+    const int pastas[4] = {0, 0, 1, 0};
+    const uint8_t *dados[4];
+    size_t tamanhos[4];
+    uint8_t *segundo = malloc(TAM_SEGUNDO), b[MSG_TRANSF_CANCELAR_MAX];
+    wchar_t base[MAX_PATH * 2], c[MAX_PATH * 2], sub[MAX_PATH * 2], lista[MAX_PATH * 6];
+    msg_area_arquivos aa;
+    transf_item item;
+    disco_teste dt;
+    char motivo[200], nome8[CAMINHO_MAX + 1];
+    const uint8_t *t;
+    size_t nt, pos = 0;
+    uint32_t g = 0;
+    uint64_t total = 0, fim;
+    int r, achou = 0, ordem = 1, depois = 0, antes = 0, tela = 0;
+    memset(&dt, 0, sizeof(dt));
+    dt.aberto = -1;
+    if (!cl->ativo) {
+        falhou(11, "sem sessão (o passo 4 falhou)");
+        free(segundo);
+        return;
+    }
+    if (!segundo) {
+        falhou(11, "faltou memória no teste");
+        return;
+    }
+    aleatorio(segundo, TAM_SEGUNDO);
+    dados[0] = (const uint8_t *)primeiro;
+    dados[1] = segundo;
+    dados[2] = NULL;
+    dados[3] = (const uint8_t *)dentro;
+    tamanhos[0] = sizeof(primeiro) - 1;
+    tamanhos[1] = TAM_SEGUNDO;
+    tamanhos[2] = 0;
+    tamanhos[3] = sizeof(dentro) - 1;
+    for (int i = 0; i < 4; i++)
+        total += tamanhos[i];
+
+    /* Pasta com 2 arquivos e 1 subpasta (com 1 arquivo), copiada "no Explorador" (CF_HDROP com os 3 itens). */
+    if (juntar3(base, MAX_PATH * 2, g_pasta, L"\\copiar", NULL) != 0 || juntar3(sub, MAX_PATH * 2, base,
+        L"\\sub-ção", NULL) != 0) {
+        falhou(11, "caminho longo demais");
+        goto fim;
+    }
+    CreateDirectoryW(base, NULL);
+    CreateDirectoryW(sub, NULL);
+    juntar3(c, MAX_PATH * 2, base, L"\\primeiro.txt", NULL);
+    r = gravar_arquivo(c, primeiro, tamanhos[0]);
+    wcscpy(lista + pos, c);
+    pos += wcslen(c) + 1;
+    juntar3(c, MAX_PATH * 2, base, L"\\segundo.bin", NULL);
+    r = r && gravar_arquivo(c, segundo, TAM_SEGUNDO);
+    wcscpy(lista + pos, c);
+    pos += wcslen(c) + 1;
+    wcscpy(lista + pos, sub);
+    pos += wcslen(sub) + 1;
+    lista[pos] = 0;
+    juntar3(c, MAX_PATH * 2, sub, L"\\dentro.txt", NULL);
+    r = r && gravar_arquivo(c, dentro, tamanhos[3]);
+    if (!r) {
+        falhou(11, "o teste não conseguiu gravar os arquivos de exemplo");
+        goto fim;
+    }
+    if (!por_hdrop(lista)) {
+        if (!g_amb.area)
+            aviso(11, "o teste não conseguiu pôr CF_HDROP na área de transferência (limitação desta sessão)");
+        else
+            falhou(11, "o teste não conseguiu pôr CF_HDROP na área de transferência");
+        goto fim;
+    }
+
+    /* A máquina oferece a lista: AREA_ARQUIVOS com geração do agente (bit 31 desligado, nunca 0). */
+    fim = rede_agora_ms() + 8000;
+    while (!achou) {
+        uint64_t agora = rede_agora_ms();
+        if (agora >= fim || receber_ate(cl, (uint32_t)(fim - agora), MSG_AREA_ARQUIVOS, -1, &t, &nt) != 1)
+            break;
+        achou = msg_area_arquivos_ler(t, nt, &aa) == BCF_OK;
+    }
+    if (!achou) {
+        if (!g_amb.area)
+            aviso(11, "não chegou AREA_ARQUIVOS, mas a área de transferência não funciona nesta sessão nem para o "
+                      "teste");
+        else
+            falhou(11, "o CF_HDROP posto na área de transferência não chegou ao PC como AREA_ARQUIVOS em 8 s");
+        goto fim;
+    }
+    g = aa.geracao;
+    for (int i = 0; i < 4 && msg_area_arquivos_proximo(&aa, &item) == 1; i++)
+        ordem &= strcmp(item.caminho, nomes[i]) == 0 && ((item.flags & ITEM_PASTA) != 0) == pastas[i];
+    if (g == 0 || (g & 0x80000000u) || aa.quantidade != 4 || aa.total != total || !ordem)
+        falhou(11, "AREA_ARQUIVOS: geração %lu, %lu itens, total %lu (esperado: geração do agente, 4 itens na ordem, "
+                   "total %lu)", (unsigned long)g, (unsigned long)aa.quantidade, (unsigned long)aa.total,
+               (unsigned long)total);
+    else
+        ok(11, "AREA_ARQUIVOS da máquina: geração %lu (do agente), 4 itens na ordem, total %lu bytes",
+           (unsigned long)g, (unsigned long)total);
+
+    /* Colar no PC: PEDIR_ARQUIVOS(g) e a transferência inteira. */
+    r = receber_copia(cl, g, &dt, motivo, sizeof(motivo));
+    if (r != 1) {
+        falhou(11, "PEDIR_ARQUIVOS(%lu): %s %s", (unsigned long)g, r == 0 ? "cancelado:" : "", motivo);
+        goto fim;
+    }
+    if (copia_certa(&dt, nomes, pastas, dados, tamanhos, motivo, sizeof(motivo)))
+        ok(11, "PEDIR_ARQUIVOS: os 4 itens (2 arquivos, 1 subpasta com arquivo, %lu KB) chegaram na ordem e certos",
+           (unsigned long)(total / 1024u));
+    else
+        falhou(11, "transferência da máquina: %s", motivo);
+
+    /* Geração antiga: TRANSF_CANCELAR dela. */
+    r = receber_copia(cl, g - 1u, &dt, motivo, sizeof(motivo));
+    if (r == 0)
+        ok(11, "PEDIR_ARQUIVOS de geração antiga recebeu TRANSF_CANCELAR (\"%s\")", motivo);
+    else
+        falhou(11, "PEDIR_ARQUIVOS de geração antiga: %s", r == 1 ? "a transferência veio" : motivo);
+
+    /* Cancelar no meio: PEDIR(g) e TRANSF_CANCELAR(g) logo depois do primeiro TRANSF_DADOS; depois disso (e da TELA
+     * que vem atrás do cancelamento) não pode chegar mais nada de g. */
+    {
+        uint8_t p[MSG_PEDIR_ARQUIVOS_TAM], pt[MSG_PEDIR_TELA_TAM];
+        int viu_dados = 0;
+        mandar(cl, p, msg_pedir_arquivos_montar(p, g));
+        fim = rede_agora_ms() + 10000;
+        while (!viu_dados && rede_agora_ms() < fim) {
+            if (receber_um(cl, 1000, &t, &nt) < 0)
+                break;
+            viu_dados = t[0] == MSG_TRANSF_DADOS && nt >= 5 && ler_u32(t + 1) == g;
+        }
+        if (!viu_dados) {
+            falhou(11, "depois do PEDIR_ARQUIVOS não veio TRANSF_DADOS");
+            goto fim;
+        }
+        mandar(cl, b, msg_transf_cancelar_montar(b, g, "Cancelado pelo teste"));
+        mandar(cl, pt, msg_pedir_tela_montar(pt, 0));
+        /* Até a TELA (no máximo 8 s) e mais 1,5 s depois dela. */
+        fim = rede_agora_ms() + 8000;
+        for (;;) {
+            uint64_t agora = rede_agora_ms();
+            if (agora >= fim || receber_um(cl, (uint32_t)(fim - agora), &t, &nt) != 1)
+                break;
+            if (t[0] == MSG_TELA && !tela) {
+                tela = 1;
+                fim = rede_agora_ms() + 1500;
+            } else if (t[0] >= MSG_TRANSF_INICIO && t[0] <= MSG_TRANSF_FIM && nt >= 5 && ler_u32(t + 1) == g) {
+                if (tela)
+                    depois++;
+                else
+                    antes++;
+            }
+        }
+        if (!tela)
+            falhou(11, "depois do TRANSF_CANCELAR, a TELA pedida não veio");
+        else if (depois)
+            falhou(11, "chegaram %d mensagens da transferência cancelada depois do cancelamento", depois);
+        else
+            ok(11, "TRANSF_CANCELAR no meio parou a cópia (%d mensagens já a caminho, nenhuma depois)", antes);
+    }
+    /* E um PEDIR(g) depois do cancelamento funciona. */
+    r = receber_copia(cl, g, &dt, motivo, sizeof(motivo));
+    if (r == 1 && copia_certa(&dt, nomes, pastas, dados, tamanhos, motivo, sizeof(motivo)))
+        ok(11, "PEDIR_ARQUIVOS de novo depois do cancelamento: os 4 itens chegaram certos");
+    else
+        falhou(11, "PEDIR_ARQUIVOS de novo depois do cancelamento: %s", r == 0 ? "cancelado" : motivo);
+    utf8_de(base, nome8, sizeof(nome8));
+    info("pasta copiada: %s", nome8);
+fim:
+    dt_esvaziar(&dt);
+    free(segundo);
+}
+
+/* ======================== Passo 12: Gerenciador de Tarefas ======================== */
+
+/* Processos taskmgr.exe rodando agora (até max). */
+static int taskmgrs(DWORD *pids, int max)
+{
+    PROCESSENTRY32W pe;
+    HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    int n = 0;
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    pe.dwSize = sizeof(pe);
+    if (Process32FirstW(h, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"taskmgr.exe") == 0 && n < max)
+                pids[n++] = pe.th32ProcessID;
+        } while (Process32NextW(h, &pe));
+    }
+    CloseHandle(h);
+    return n;
+}
+
+static void passo_gerenciador(cliente *cl)
+{
+    DWORD antes[32], agora_pids[32], novo = 0;
+    int na, nd;
+    char linha[512];
+    uint8_t m[MSG_SIMPLES_TAM];
+    uint64_t fim;
+    if (!cl->ativo) {
+        falhou(12, "sem sessão (o passo 4 falhou)");
+        return;
+    }
+    na = taskmgrs(antes, 32);
+    mandar(cl, m, msg_simples_montar(m, MSG_CTRL_ALT_DEL));
+    fim = rede_agora_ms() + 8000;
+    while (!novo && rede_agora_ms() < fim) {
+        Sleep(200);
+        nd = taskmgrs(agora_pids, 32);
+        for (int i = 0; i < nd && !novo; i++) {
+            int velho = 0;
+            for (int j = 0; j < na; j++)
+                velho |= antes[j] == agora_pids[i];
+            if (!velho)
+                novo = agora_pids[i];
+        }
+    }
+    linha_do_registro("Gerenciador de Tarefas", linha, sizeof(linha));
+    if (novo) {
+        HANDLE p = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, novo);
+        ok(12, "CTRL_ALT_DEL abriu o Gerenciador de Tarefas (taskmgr.exe, processo %lu)", (unsigned long)novo);
+        if (p && TerminateProcess(p, 0)) {
+            WaitForSingleObject(p, 5000);
+            info("Gerenciador de Tarefas fechado pelo teste");
+        } else {
+            info("não foi possível fechar o Gerenciador de Tarefas (erro %lu)", (unsigned long)GetLastError());
+        }
+        if (p)
+            CloseHandle(p);
+    } else if (linha[0]) {
+        aviso(12, "nenhum taskmgr.exe novo apareceu em 8 s; o agente registrou: %s", linha);
+    } else {
+        falhou(12, "CTRL_ALT_DEL: nenhum taskmgr.exe novo e nada sobre o Gerenciador de Tarefas no registro do agente");
+    }
+}
+
+/* ======================== Passo 13: tecla e texto no fim da sessão ======================== */
+
+/* Mandado pelo PC: Shift apertado e um texto. TCHAU: o agente solta o Shift e tira o texto da área de transferência. */
+static void passo_tchau(cliente *cl)
+{
+    msg_tecla k = {VK_SHIFT, 0x2A, 0};
+    uint8_t tb[MSG_TECLA_TAM], tchau[MSG_SIMPLES_TAM], aleat[6], *msg = NULL;
+    char hx[13], texto8[96];
+    wchar_t *texto = NULL, *lido = NULL;
+    size_t n8;
+    int apertou = 0, soltou = 0, texto_chegou = 0, texto_saiu = 0;
+    if (!cl->ativo) {
+        falhou(13, "sem sessão (o passo 4 falhou)");
+        return;
+    }
+    aleatorio(aleat, sizeof(aleat));
+    hex(aleat, sizeof(aleat), hx);
+    snprintf(texto8, sizeof(texto8), "texto do PC que não pode ficar na máquina %s", hx);
+    n8 = strlen(texto8);
+    texto = largo_de(texto8);
+    msg = malloc(MSG_AREA_TEXTO_CABECALHO + n8);
+    if (texto && msg) {
+        mandar(cl, msg, msg_area_texto_montar(msg, texto8, n8));
+        for (int i = 0; i < 50 && !texto_chegou; i++) {
+            Sleep(100);
+            free(lido);
+            lido = area_ler_texto();
+            texto_chegou = lido && wcscmp(lido, texto) == 0;
+        }
+    }
+    mandar(cl, tb, msg_tecla_montar(tb, &k));
+    for (int i = 0; i < 30 && !apertou; i++) {
+        Sleep(100);
+        apertou = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    }
+    mandar(cl, tchau, msg_simples_montar(tchau, MSG_TCHAU));
+    cliente_fechar(cl);
+    for (int i = 0; i < 50 && (!soltou || (texto_chegou && !texto_saiu)); i++) {
+        Sleep(100);
+        soltou = (GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0;
+        if (texto_chegou) {
+            free(lido);
+            lido = area_ler_texto();
+            texto_saiu = !lido || wcscmp(lido, texto) != 0;
+        }
+    }
+    if (apertou && soltou)
+        ok(13, "TECLA Shift apertada chegou (GetAsyncKeyState) e o TCHAU a soltou");
+    else if (!apertou && (!g_amb.cursor || !g_amb.desktop_entrada))
+        aviso(13, "o Shift mandado não apareceu em GetAsyncKeyState, e esta sessão não tem área de trabalho de "
+                  "entrada");
+    else if (!apertou)
+        falhou(13, "TECLA Shift apertada não apareceu em GetAsyncKeyState em 3 s");
+    else
+        falhou(13, "depois do TCHAU o Shift continuou apertado");
+    if (!soltou) {
+        /* Não deixa o runner com o Shift preso. */
+        INPUT in;
+        memset(&in, 0, sizeof(in));
+        in.type = INPUT_KEYBOARD;
+        in.ki.wVk = VK_SHIFT;
+        in.ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(1, &in, sizeof(in));
+    }
+    if (texto_chegou && texto_saiu)
+        ok(13, "o texto que veio do PC saiu da área de transferência da máquina no fim da sessão");
+    else if (texto_chegou)
+        falhou(13, "o texto que veio do PC continuou na área de transferência da máquina depois do TCHAU");
+    else if (!g_amb.area)
+        aviso(13, "o texto do PC não apareceu na área de transferência (que não funciona nesta sessão)");
+    else
+        falhou(13, "o texto mandado pelo PC não apareceu na área de transferência da máquina em 5 s");
+    free(lido);
+    free(texto);
+    free(msg);
+}
+
+/* ======================== Passo 14: situações do DESAFIO ======================== */
+
+/* Manda um OLÁ (n bytes, montado à mão) e lê o DESAFIO. BCF_OK com d preenchido, ou erro. */
+static int desafio_de(const uint8_t *ola, size_t n, msg_desafio *d)
+{
+    uint8_t des[MSG_DESAFIO_MAX];
+    size_t tam;
+    int r = BCF_ERRO_REDE;
+    for (int tentativa = 0; tentativa < 15 && r == BCF_ERRO_REDE; tentativa++) {
+        SOCKET c;
+        if (tentativa)
+            Sleep(200);  /* a conexão anterior deste endereço ainda terminando no agente: tenta de novo */
+        c = rede_conectar(IP_LOCAL, BCF_PORTA, 5000);
+        if (c == INVALID_SOCKET)
+            return BCF_ERRO_REDE;
+        if (rede_enviar_tudo(c, ola, n, 5000) == 0 && rede_receber_tudo(c, des, MSG_DESAFIO_FIXO, 5000) == 0) {
+            tam = des[MSG_DESAFIO_FIXO - 1];
+            r = tam <= BCF_TEXTO_MAX && rede_receber_tudo(c, des + MSG_DESAFIO_FIXO, tam, 5000) == 0
+                ? msg_desafio_ler(des, MSG_DESAFIO_FIXO + tam, d) : BCF_ERRO_PROTOCOLO;
+        }
+        rede_fechar(c);
+    }
+    return r;
+}
+
+static void passo_situacoes(const wchar_t *senha_dat)
+{
+    uint8_t ola[MSG_OLA_TAM], e[32], nn[16];
+    wchar_t guardado[MAX_PATH + 120];
+    msg_desafio d;
+    cliente c;
+    int r;
+    aleatorio(e, sizeof(e));
+    aleatorio(nn, sizeof(nn));
+    msg_ola_montar(ola, e, nn);
+    ola[4] = 2;  /* versão 2: o agente lê só os 6 primeiros bytes e responde */
+    memset(&d, 0, sizeof(d));
+    r = desafio_de(ola, 6, &d);
+    if (r == BCF_OK && d.situacao == SITUACAO_VERSAO)
+        ok(14, "OLÁ de outra versão recebeu situação 3 (\"%s\")", bcf_texto_situacao(d.situacao));
+    else
+        falhou(14, "OLÁ de outra versão: %s, situação %d (esperada 3)", bcf_texto_erro(r), d.situacao);
+
+    /* Sem senha.dat: situação 1 (o agente relê o arquivo a cada conexão). Depois volta. */
+    juntar3(guardado, MAX_PATH + 120, senha_dat, L".e2e", NULL);
+    if (!MoveFileExW(senha_dat, guardado, MOVEFILE_REPLACE_EXISTING)) {
+        falhou(14, "o teste não conseguiu tirar o senha.dat do lugar (erro %lu)", (unsigned long)GetLastError());
+        return;
+    }
+    r = cliente_conectar(&c, NULL, NULL, NULL);
+    if (r == BCF_OK && c.d.situacao == SITUACAO_SEM_SENHA)
+        ok(14, "sem senha.dat, o OLÁ recebeu situação 1 (\"%s\")", bcf_texto_situacao(c.d.situacao));
+    else
+        falhou(14, "sem senha.dat: %s, situação %d (esperada 1)", bcf_texto_erro(r), c.d.situacao);
+    cliente_fechar(&c);
+    if (!MoveFileExW(guardado, senha_dat, MOVEFILE_REPLACE_EXISTING)) {
+        falhou(14, "o teste não conseguiu devolver o senha.dat (erro %lu)", (unsigned long)GetLastError());
+        return;
+    }
+
+    /* O PC recebe o DESAFIO e fecha sem ENTRAR (faz isso quando a senha lembrada não serve para o sal da máquina):
+     * não é palpite de senha e não pode levar ao bloqueio. 6 vezes seguidas, e a sétima ainda recebe situação 0. */
+    {
+        int zeros = 0;
+        for (int i = 0; i < 7; i++) {
+            r = cliente_conectar(&c, NULL, NULL, NULL);
+            zeros += r == BCF_OK && c.d.situacao == SITUACAO_PODE_ENTRAR;
+            cliente_fechar(&c);
+        }
+        if (zeros == 7)
+            ok(14, "6 conexões que receberam o DESAFIO e fecharam sem ENTRAR não contaram como senha errada (a "
+                   "sétima ainda recebeu situação 0)");
+        else
+            falhou(14, "conexões que fecham sem ENTRAR contaram como senha errada: só %d de 7 receberam situação 0",
+                   zeros);
+    }
+}
+
 /* ======================== Principal ======================== */
 
 static int esperar_procura(procura_maquina *m, HANDLE agente, uint32_t ms, int ocupada)
@@ -1500,6 +2093,7 @@ int main(void)
     procura_maquina m;
     cliente cl;
     senha_dados sd;
+    SOCKET muda;
     long r;
     int rr;
 
@@ -1547,6 +2141,26 @@ int main(void)
         utf8_de(origem, log8, sizeof(log8));
         falhou(1, "não foi possível copiar %s (erro %lu)", log8, (unsigned long)GetLastError());
         goto fim;
+    }
+    wcscpy(g_pasta, pasta);
+    {
+        /* <pasta do agente>\temp (a base das pastas temporárias dele), com uma permissão que a Área de Trabalho não
+         * tem: "Todos: leitura". No passo 10 o arquivo solto não pode levá-la junto. */
+        wchar_t longo[MAX_PATH * 2], temp[MAX_PATH * 2];
+        PSECURITY_DESCRIPTOR sd = NULL;
+        SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, FALSE};
+        DWORD m = GetLongPathNameW(pasta, longo, MAX_PATH * 2);
+        juntar3(g_temp_agente, MAX_PATH * 2, m > 0 && m < MAX_PATH * 2 ? longo : pasta, L"\\temp\\", NULL);
+        juntar3(temp, MAX_PATH * 2, pasta, L"\\temp", NULL);
+        if (ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;AU)(A;OICI;FR;;;WD)", SDDL_REVISION_1, &sd, NULL)) {
+            sa.lpSecurityDescriptor = sd;
+            g_temp_com_todos = CreateDirectoryW(temp, &sa) != 0;
+            LocalFree(sd);
+        }
+        if (!g_temp_com_todos)
+            info("a pasta temp do agente não foi criada com 'Todos: leitura' (erro %lu)",
+                 (unsigned long)GetLastError());
     }
     utf8_de(pasta, log8, sizeof(log8));
     info("pasta do agente: %s (registro em dados\\agente.log)", log8);
@@ -1626,8 +2240,40 @@ int main(void)
         rede_fechar(u);
     }
 
-    /* ---- 4: entrar com a senha certa ---- */
+    /* ---- 4: com uma conexão muda aberta, a procura responde e o técnico entra com a senha certa ---- */
+    muda = conexao_muda();
+    if (muda == INVALID_SOCKET) {
+        aviso(4, "não deu para abrir uma conexão de 127.0.0.2 (erro %d): a parte da conexão muda fica de fora",
+              WSAGetLastError());
+    } else {
+        SOCKET muda2 = conexao_muda();
+        uint64_t t0 = rede_agora_ms();
+        int fechou = muda2 != INVALID_SOCKET && rede_esperar_leitura(muda2, 2000) == 1;
+        if (fechou) {
+            char lixo[8];
+            fechou = recv(muda2, lixo, sizeof(lixo), 0) <= 0;
+        }
+        if (fechou)
+            ok(4, "segunda conexão do mesmo endereço (127.0.0.2) com outra ainda no aperto de mão: fechada na hora "
+                  "(%lu ms)", (unsigned long)(rede_agora_ms() - t0));
+        else
+            falhou(4, "a segunda conexão de 127.0.0.2 não foi fechada (o agente aceita 1 aperto de mão por endereço)");
+        rede_fechar(muda2);
+        t0 = rede_agora_ms();
+        if (procurar(&m, 1500))
+            ok(4, "com uma conexão muda aberta, a procura respondeu em %lu ms", (unsigned long)(rede_agora_ms() - t0));
+        else
+            falhou(4, "com uma conexão muda aberta, a procura não respondeu em 1,5 s (a linha da rede ficou presa)");
+    }
     rr = cliente_conectar(&cl, senha, k_usada, NULL);
+    if (muda != INVALID_SOCKET) {
+        if (rr == BCF_OK && cl.ms_desafio < 2000)
+            ok(4, "com uma conexão muda aberta, o DESAFIO do técnico veio em %lu ms", (unsigned long)cl.ms_desafio);
+        else if (rr == BCF_OK)
+            falhou(4, "com uma conexão muda aberta, o DESAFIO do técnico demorou %lu ms (a conexão muda prendeu a "
+                      "linha da rede)", (unsigned long)cl.ms_desafio);
+        rede_fechar(muda);
+    }
     if (rr != BCF_OK || cl.d.situacao != SITUACAO_PODE_ENTRAR) {
         falhou(4, "não entrou: %s (situação %d)", bcf_texto_erro(rr), cl.d.situacao);
     } else {
@@ -1652,62 +2298,84 @@ int main(void)
     passo_texto(&cl);
     passo_arquivos(&cl);
     passo_soltar(&cl);
+    passo_da_maquina(&cl);
+    passo_gerenciador(&cl);
 
-    /* Fecha a sessão (TCHAU) e espera o agente ficar livre. */
-    if (cl.ativo) {
-        uint8_t tchau = MSG_TCHAU;
-        mandar(&cl, &tchau, 1);
-    }
+    /* ---- 13: Shift e texto do PC; TCHAU; o agente fica livre ---- */
+    passo_tchau(&cl);
     cliente_fechar(&cl);
     if (!esperar_procura(&m, agente, 5000, 0))
-        falhou(11, "depois do TCHAU a procura não voltou a dizer 'livre' em 5 s");
+        falhou(13, "depois do TCHAU a procura não voltou a dizer 'livre' em 5 s");
 
-    /* ---- 11: senha errada (por último: conta tentativa) ---- */
+    /* ---- 14: outra versão, sem senha.dat, e conexões que fecham sem ENTRAR ---- */
+    passo_situacoes(senha_dat);
+
+    /* ---- 15: senha errada; com 5 erradas, situação 2 (por último: conta tentativas) ---- */
     {
         char errada[48];
         uint64_t ms = 0;
+        int erradas = 0;
         snprintf(errada, sizeof(errada), "errada-%s", senha);
         rr = cliente_conectar(&cl, errada, NULL, &ms);
         if (rr == BCF_ERRO_SENHA && ms >= 900)
-            ok(11, "senha errada recebeu 0xFFFFFFFE (\"%s\") depois de %lu ms", bcf_texto_erro(rr), (unsigned long)ms);
+            ok(15, "senha errada recebeu 0xFFFFFFFE (\"%s\") depois de %lu ms", bcf_texto_erro(rr), (unsigned long)ms);
         else if (rr == BCF_ERRO_SENHA)
-            falhou(11, "senha errada recusada, mas sem esperar 1 s (%lu ms)", (unsigned long)ms);
+            falhou(15, "senha errada recusada, mas sem esperar 1 s (%lu ms)", (unsigned long)ms);
         else
-            falhou(11, "senha errada deu %s (situação %d), esperado 'Senha incorreta'", bcf_texto_erro(rr),
+            falhou(15, "senha errada deu %s (situação %d), esperado 'Senha incorreta'", bcf_texto_erro(rr),
                    cl.d.situacao);
+        cliente_fechar(&cl);
+        /* Mais 4 erradas (5 em 5 minutos): o OLÁ seguinte recebe situação 2, mesmo de quem tem a senha certa. */
+        for (int i = 0; i < 4; i++) {
+            rr = cliente_conectar(&cl, errada, NULL, NULL);
+            erradas += rr == BCF_ERRO_SENHA;
+            cliente_fechar(&cl);
+        }
+        rr = cliente_conectar(&cl, NULL, NULL, NULL);
+        if (erradas == 4 && rr == BCF_OK && cl.d.situacao == SITUACAO_TENTATIVAS)
+            ok(15, "depois de 5 senhas erradas, o OLÁ seguinte recebeu situação 2 (\"%s\")",
+               bcf_texto_situacao(cl.d.situacao));
+        else
+            falhou(15, "depois de 5 senhas erradas (%d das 4 últimas recusadas como erradas), o OLÁ recebeu %s, "
+                       "situação %d (esperada 2)", erradas, bcf_texto_erro(rr), cl.d.situacao);
         cliente_fechar(&cl);
     }
 
-    /* ---- 12: memória do agente parado ---- */
+    /* ---- 16: memória do agente parado ---- */
     Sleep(2000);
     {
         HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
         PROCESS_MEMORY_COUNTERS_EX pmc;
         memset(&pmc, 0, sizeof(pmc));
         pmc.cb = sizeof(pmc);
-        if (h && GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS *)&pmc, sizeof(pmc)))
-            ok(12, "memória do agente parado: conjunto de trabalho %lu KB (pico %lu KB), memória privada %lu KB",
-               (unsigned long)(pmc.WorkingSetSize / 1024), (unsigned long)(pmc.PeakWorkingSetSize / 1024),
-               (unsigned long)(pmc.PrivateUsage / 1024));
-        else
-            falhou(12, "GetProcessMemoryInfo falhou (erro %lu)", (unsigned long)GetLastError());
+        if (h && GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS *)&pmc, sizeof(pmc))) {
+            if (pmc.PrivateUsage <= 4u * 1024u * 1024u)
+                ok(16, "memória do agente parado: conjunto de trabalho %lu KB (pico %lu KB), memória privada %lu KB",
+                   (unsigned long)(pmc.WorkingSetSize / 1024), (unsigned long)(pmc.PeakWorkingSetSize / 1024),
+                   (unsigned long)(pmc.PrivateUsage / 1024));
+            else
+                falhou(16, "memória privada do agente parado: %lu KB (limite 4096 KB; conjunto de trabalho %lu KB)",
+                       (unsigned long)(pmc.PrivateUsage / 1024), (unsigned long)(pmc.WorkingSetSize / 1024));
+        } else {
+            falhou(16, "GetProcessMemoryInfo falhou (erro %lu)", (unsigned long)GetLastError());
+        }
         if (h)
             CloseHandle(h);
     }
 
 fim:
-    /* ---- 13: encerrar o agente ---- */
+    /* ---- 17: encerrar o agente ---- */
     if (agente) {
         HWND janela = FindWindowExW(HWND_MESSAGE, NULL, L"BCFViewerAgente", NULL);
         if (janela)
             PostMessageW(janela, WM_CLOSE, 0, 0);
         if (janela && WaitForSingleObject(agente, 15000) == WAIT_OBJECT_0 && GetExitCodeProcess(agente, &codigo)
             && codigo == 0) {
-            ok(13, "agente encerrado (WM_CLOSE na janela de mensagens, saiu com 0)");
+            ok(17, "agente encerrado (WM_CLOSE na janela de mensagens, saiu com 0)");
         } else {
             TerminateProcess(agente, 99);
             WaitForSingleObject(agente, 5000);
-            falhou(13, "o agente não fechou sozinho (%s); foi terminado à força",
+            falhou(17, "o agente não fechou sozinho (%s); foi terminado à força",
                    janela ? "não saiu com 0 em 15 s" : "janela de mensagens não encontrada");
         }
         CloseHandle(agente);

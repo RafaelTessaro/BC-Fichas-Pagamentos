@@ -136,14 +136,15 @@ O primeiro byte do texto é o **tipo** da mensagem.
 Tentativas erradas: o agente guarda as horas das últimas falhas (de qualquer endereço). Com 5 falhas em 5 minutos,
 responde situação 2 a qualquer OLÁ até passarem 5 minutos da última falha. A falha é contada ANTES de mandar o
 DESAFIO de situação 0, para que conexões em paralelo não testem mais senhas que o limite, e desfeita se a entrada
-der certo ou se a conexão fechar (ou estourar o tempo) sem ter mandado nenhum byte do primeiro quadro: quem não
-mandou ENTRAR não testou senha nenhuma (o PC faz isso quando percebe, pelo sal, que a senha da máquina mudou).
+der certo ou se a conexão fechar (ou estourar o tempo) sem ter mandado um primeiro quadro inteiro: quem não mandou
+ENTRAR não testou senha nenhuma (o PC faz isso quando percebe, pelo sal, que a senha da máquina mudou).
 
-Tempo: o aperto de mão e a entrada têm de terminar em 10 s; uma sessão sem nenhuma mensagem do viewer por 20 s é
-fechada (o viewer pede tela pelo menos 1 vez por segundo, mesmo minimizado; assim, se a conexão cair, a máquina fica
-livre de novo em 20 s). Uma sessão por vez: enquanto houver uma, um novo OLÁ recebe situação 4. O agente faz cada
-aperto de mão numa linha de execução curta própria (no máximo 4 ao mesmo tempo e 1 por endereço; as demais fecham
-na hora), para que conexões que não falam não segurem a procura nem a entrada do técnico.
+Tempo: o aperto de mão e a entrada têm de terminar em 10 s; uma sessão sem nenhuma mensagem do viewer por 20 s
+(contados também desde a última TELA que terminou de sair, para uma tela grande numa rede lenta não derrubar a
+sessão) é fechada (o viewer pede tela pelo menos 1 vez por segundo, mesmo minimizado; assim, se a conexão cair, a
+máquina fica livre de novo em 20 s). Uma sessão por vez: enquanto houver uma, um novo OLÁ recebe situação 4. O
+agente faz cada aperto de mão numa linha de execução curta própria (no máximo 4 ao mesmo tempo e 1 por endereço; as
+demais fecham na hora), para que conexões que não falam não segurem a procura nem a entrada do técnico.
 
 ### 5. Mensagens
 
@@ -215,7 +216,8 @@ para o outro lado, que põe o texto na área de transferência dele. Texto maior
 **Copiar e colar arquivos.** Quando a área de transferência passa a ter arquivos (`CF_HDROP`), o lado que copiou
 manda AREA_ARQUIVOS com a lista (pastas abertas por dentro). Mais de 10 000 itens, mais de 4 GiB ou nenhum nome
 aceito: manda AREA_ARQUIVOS com quantidade 0 (o outro lado esquece a oferta anterior) e avisa (o agente com AVISO
-"Demais para copiar de uma vez (máximo 10 000 arquivos e 4 GB)", o viewer na barra da janela). O outro lado põe na
+"Demais para copiar de uma vez (máximo 10 000 arquivos e 4 GB)" ou "Nenhum arquivo copiado pode ir: os nomes não
+são aceitos", o viewer na barra da janela). Itens repetidos no primeiro nível: só o primeiro vai. O outro lado põe na
 sua área de transferência um `CF_HDROP` **sob demanda** (`SetClipboardData(CF_HDROP, NULL)`) e o formato `Preferred
 DropEffect` = `DROPEFFECT_COPY`. Só quando alguém cola (Ctrl+V ou Colar no menu) chega `WM_RENDERFORMAT`: aí ele
 manda PEDIR_ARQUIVOS, recebe a transferência na pasta temporária, mostrando o andamento (no PC: janela "Copiando
